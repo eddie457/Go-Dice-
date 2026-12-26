@@ -1,0 +1,434 @@
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import './styles/main.css';
+import { GameEngine, type BattleRollResult } from './game/GameEngine';
+import { LEVELS } from './game/levels';
+import { audio } from './services/audio';
+import { loadSettings, saveSettings } from './services/storage';
+import type { GameSettings, HudSnapshot, ItemType } from './types';
+import { renderDiceSvg } from './ui/diceSvg';
+import { attachInputControls } from './ui/touchControls';
+
+const $ = <T extends HTMLElement>(id: string): T => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing element #${id}`);
+  return el as T;
+};
+
+// Configure iOS StatusBar when running inside Capacitor native shell
+if (Capacitor.isNativePlatform()) {
+  void StatusBar.setStyle({ style: Style.Light }).catch(() => {});
+  void StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
+}
+
+let settings: GameSettings = loadSettings();
+let latestHud: HudSnapshot | null = null;
+let battleLock = false;
+
+// DOM references
+const canvasContainer = $<HTMLDivElement>('canvas-container');
+const toastBanner = $<HTMLDivElement>('toast-banner');
+const screenMenu = $<HTMLElement>('screen-menu');
+const hudLayer = $<HTMLElement>('hud-layer');
+const menuEmblemDie = $<HTMLDivElement>('menu-emblem-die');
+
+const hudHpFill = $<HTMLDivElement>('hud-hp-fill');
+const hudHpText = $<HTMLSpanElement>('hud-hp-text');
+const hudLifeText = $<HTMLSpanElement>('hud-life-text');
+const hudObjPill = $<HTMLDivElement>('hud-obj-pill');
+const hudObjText = $<HTMLSpanElement>('hud-obj-text');
+const hudBagBadge = $<HTMLSpanElement>('hud-bag-badge');
+const dpadContainer = $<HTMLDivElement>('dpad-container');
+const heroDieCard = $<HTMLDivElement>('hero-die-card');
+const heroDieSvg = $<HTMLDivElement>('hero-die-svg');
+const heroDieStatus = $<HTMLSpanElement>('hero-die-status');
+const btnQuickHeal = $<HTMLButtonElement>('btn-quick-heal');
+const qhCount = $<HTMLSpanElement>('qh-count');
+
+const previewEls = {
+  up: $<HTMLSpanElement>('preview-up'),
+  down: $<HTMLSpanElement>('preview-down'),
+  left: $<HTMLSpanElement>('preview-left'),
+  right: $<HTMLSpanElement>('preview-right'),
+};
+
+// Modals
+const modalBattle = $<HTMLElement>('modal-battle');
+const modalLevels = $<HTMLElement>('modal-levels');
+const modalSettings = $<HTMLElement>('modal-settings');
+const modalBackpack = $<HTMLElement>('modal-backpack');
+const modalPause = $<HTMLElement>('modal-pause');
+const modalResult = $<HTMLElement>('modal-result');
+
+// Battle DOM
+const battleEnemyBadge = $<HTMLSpanElement>('battle-enemy-badge');
+const battleEnemyName = $<HTMLHeadingElement>('battle-enemy-name');
+const battleEnemyHpFill = $<HTMLDivElement>('battle-enemy-hp-fill');
+const battleEnemyHpText = $<HTMLSpanElement>('battle-enemy-hp-text');
+const battleAmbushBanner = $<HTMLDivElement>('battle-ambush-banner');
+const battleDieDisplay = $<HTMLDivElement>('battle-die-display');
+const battleLog = $<HTMLDivElement>('battle-log');
+const battlePlayerHpFill = $<HTMLDivElement>('battle-player-hp-fill');
+const battlePlayerHpText = $<HTMLSpanElement>('battle-player-hp-text');
+const battleStatusTags = $<HTMLDivElement>('battle-status-tags');
+const btnBattleRoll = $<HTMLButtonElement>('btn-battle-roll');
+const biHealCnt = $<HTMLElement>('bi-heal-cnt');
+const biLucky6Cnt = $<HTMLElement>('bi-lucky6-cnt');
+const biShieldCnt = $<HTMLElement>('bi-shield-cnt');
+const btnBattleHeal = $<HTMLButtonElement>('battle-item-heal');
+const btnBattleLucky6 = $<HTMLButtonElement>('battle-item-lucky6');
+const btnBattleShield = $<HTMLButtonElement>('battle-item-shield');
+
+// Backpack DOM
+const bagHealCnt = $<HTMLSpanElement>('bag-heal-cnt');
+const bagLucky6Cnt = $<HTMLSpanElement>('bag-lucky6-cnt');
+const bagShieldCnt = $<HTMLSpanElement>('bag-shield-cnt');
+const btnBagHeal = $<HTMLButtonElement>('btn-bag-heal');
+
+// Pause & Result DOM
+const pauseLevelLabel = $<HTMLParagraphElement>('pause-level-label');
+const resultStars = $<HTMLDivElement>('result-stars');
+const resultTitle = $<HTMLHeadingElement>('result-title');
+const resultSubtitle = $<HTMLParagraphElement>('result-subtitle');
+const btnResultNext = $<HTMLButtonElement>('btn-result-next');
+
+// Settings DOM
+const optBgm = $<HTMLInputElement>('opt-bgm');
+const optSfx = $<HTMLInputElement>('opt-sfx');
+const optDpad = $<HTMLInputElement>('opt-dpad');
+const optHaptics = $<HTMLInputElement>('opt-haptics');
+
+// Render static title emblem
+menuEmblemDie.innerHTML = renderDiceSvg(6, true);
+
+function renderBattleResultAnimation(res: BattleRollResult): void {
+  battleDieDisplay.classList.remove('rolling');
+  void battleDieDisplay.offsetWidth;
+  battleDieDisplay.classList.add('rolling');
+  battleDieDisplay.innerHTML = renderDiceSvg(res.rolled, res.isCrit);
+
+  if (res.enemyDefeated) {
+    battleLog.textContent = res.isCrit
+      ? `擲出 6 點暴擊！造成 ${res.damageDealt} 傷害，成功擊敗敵人！`
+      : `擲出 ${res.rolled} 點，造成 ${res.damageDealt} 傷害，成功擊敗敵人！`;
+  } else if (res.shieldBlocked) {
+    battleLog.textContent = `造成 ${res.damageDealt} 傷害！🛡 鐵壁護盾完全格擋反擊！`;
+  } else {
+    battleLog.textContent = res.isCrit
+      ? `擲出 6 點暴擊造成 ${res.damageDealt} 傷害！敵人反擊 -${res.enemyCounterDamage} HP`
+      : `擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，敵人反擊 -${res.enemyCounterDamage} HP`;
+  }
+}
+
+const engine = new GameEngine(
+  canvasContainer,
+  (hud) => {
+    const prevBattleId = latestHud?.battle?.monsterId ?? null;
+    latestHud = hud;
+    renderHud(hud, prevBattleId);
+  },
+  renderBattleResultAnimation
+);
+
+engine.applySettings(settings);
+syncSettingsInputs();
+
+function syncSettingsInputs(): void {
+  optBgm.value = String(settings.bgmVolume);
+  optSfx.value = String(settings.sfxVolume);
+  optDpad.checked = settings.showDpad;
+  optHaptics.checked = settings.haptics;
+  dpadContainer.classList.toggle('hidden', !settings.showDpad);
+}
+
+function updateDpadPreviews(
+  previews?: Record<'up' | 'down' | 'left' | 'right', number>
+): void {
+  const data = previews ?? engine.getScreenRollPreviews();
+  (['up', 'down', 'left', 'right'] as const).forEach((dir) => {
+    const val = data[dir];
+    const el = previewEls[dir];
+    el.textContent = String(val);
+    el.classList.toggle('is-six', val === 6);
+  });
+}
+
+function renderLevelSelect(): void {
+  const list = $<HTMLDivElement>('level-list');
+  list.innerHTML = '';
+  for (const lvl of LEVELS) {
+    const rec = engine.saveData.records[lvl.id];
+    const starsStr = rec?.cleared
+      ? '★'.repeat(rec.stars) + '☆'.repeat(3 - rec.stars)
+      : '☆☆☆';
+    const bestStr = rec?.bestSteps ? `最佳 ${rec.bestSteps} 步` : '尚未通關';
+
+    const btn = document.createElement('button');
+    btn.className = 'level-card';
+    btn.id = `level-pick-${lvl.id}`;
+    btn.innerHTML = `
+      <div>
+        <h3>第 ${lvl.id} 關 · ${lvl.name}</h3>
+        <p>${lvl.subtitle}</p>
+      </div>
+      <div class="level-meta">
+        <div class="level-stars">${starsStr}</div>
+        <div class="level-steps">${bestStr}</div>
+      </div>
+    `;
+    btn.addEventListener('click', () => {
+      modalLevels.classList.add('hidden');
+      engine.startGame(lvl.id);
+    });
+    list.appendChild(btn);
+  }
+}
+
+function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
+  // Toast
+  if (hud.toast) {
+    toastBanner.textContent = hud.toast;
+    toastBanner.classList.remove('hidden');
+  } else {
+    toastBanner.classList.add('hidden');
+  }
+
+  // Primary screens
+  screenMenu.classList.toggle('hidden', hud.screen !== 'menu');
+  hudLayer.classList.toggle('hidden', hud.screen === 'menu');
+  modalPause.classList.toggle('hidden', hud.screen !== 'paused');
+
+  // Top HUD bars
+  const hpPct = Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100));
+  hudHpFill.style.width = `${hpPct}%`;
+  hudHpText.textContent = String(hud.hp);
+  hudLifeText.textContent = String(hud.lives);
+
+  if (hud.portalUnlocked) {
+    hudObjText.textContent = '✨ 傳送門已開啟！';
+    hudObjPill.classList.add('unlocked');
+  } else {
+    hudObjText.textContent = `守衛 ${hud.monstersDefeated}/${hud.monstersTotal}`;
+    hudObjPill.classList.remove('unlocked');
+  }
+
+  const totalItems = hud.inventory.heal + hud.inventory.lucky6 + hud.inventory.shield;
+  hudBagBadge.textContent = String(totalItems);
+  hudBagBadge.classList.toggle('hidden', totalItems === 0);
+
+  // Quick heal shortcut when injured
+  const showQuickHeal = hud.hp < hud.maxHp && hud.inventory.heal > 0 && !hud.battle;
+  btnQuickHeal.classList.toggle('hidden', !showQuickHeal);
+  qhCount.textContent = String(hud.inventory.heal);
+
+  // Hero Top-Face Badge
+  const isSix = hud.faces.top === 6;
+  heroDieSvg.innerHTML = renderDiceSvg(hud.faces.top, isSix);
+  heroDieCard.classList.toggle('crit-ready', isSix);
+  heroDieStatus.textContent = isSix ? '先手暴擊 +9!' : `先手 +${hud.faces.top}`;
+  updateDpadPreviews(hud.rollPreviews);
+
+  // Backpack counts
+  bagHealCnt.textContent = String(hud.inventory.heal);
+  bagLucky6Cnt.textContent = String(hud.inventory.lucky6);
+  bagShieldCnt.textContent = String(hud.inventory.shield);
+  btnBagHeal.disabled = hud.inventory.heal <= 0 || hud.hp >= hud.maxHp;
+
+  // Pause label
+  pauseLevelLabel.textContent = `第 ${hud.levelId} 關 · ${hud.levelName}`;
+
+  // Battle modal
+  if (hud.battle) {
+    const b = hud.battle;
+    modalBattle.classList.remove('hidden');
+    battleEnemyBadge.textContent = b.kind === 'boss' ? '最終 BOSS' : '關卡守衛';
+    battleEnemyBadge.classList.toggle('is-boss', b.kind === 'boss');
+    battleEnemyName.textContent = b.name;
+    battleEnemyHpFill.style.width = `${Math.max(0, (b.enemyHp / b.enemyMaxHp) * 100)}%`;
+    battleEnemyHpText.textContent = `${b.enemyHp} / ${b.enemyMaxHp}`;
+
+    battlePlayerHpFill.style.width = `${hpPct}%`;
+    battlePlayerHpText.textContent = `${hud.hp} / ${hud.maxHp}`;
+
+    if (prevBattleId !== b.monsterId) {
+      battleDieDisplay.innerHTML = renderDiceSvg(b.ambushDice, b.isCritAmbush);
+      battleAmbushBanner.textContent = b.isCritAmbush
+        ? `⚡ 頂面 6 點先手暴擊！開場已造成 ${b.ambushDice + 3} 傷害！`
+        : `🎲 翻滾先手 ${b.ambushDice} 點！開場已造成 ${b.ambushDice} 傷害`;
+      battleLog.textContent = `敵人每次反擊造成 ${b.enemyDamage} 傷害，點擊擲骰攻擊！`;
+    }
+
+    const tags: string[] = [];
+    if (b.shieldTurns > 0) tags.push(`<span class="status-chip">🛡 護盾剩餘 ${b.shieldTurns} 回合</span>`);
+    if (b.lucky6Armed) tags.push(`<span class="status-chip gold">🎲 下次必出 6 暴擊</span>`);
+    battleStatusTags.innerHTML = tags.join('');
+
+    biHealCnt.textContent = String(hud.inventory.heal);
+    biLucky6Cnt.textContent = String(hud.inventory.lucky6);
+    biShieldCnt.textContent = String(hud.inventory.shield);
+    btnBattleHeal.disabled = hud.inventory.heal <= 0 || hud.hp >= hud.maxHp;
+    btnBattleLucky6.disabled = hud.inventory.lucky6 <= 0 || b.lucky6Armed;
+    btnBattleShield.disabled = hud.inventory.shield <= 0;
+  } else {
+    modalBattle.classList.add('hidden');
+  }
+
+  // Victory / Game Over modal
+  if (hud.screen === 'victory' || hud.screen === 'gameover') {
+    modalResult.classList.remove('hidden');
+    if (hud.screen === 'victory') {
+      resultStars.textContent = '★'.repeat(hud.resultStars) + '☆'.repeat(3 - hud.resultStars);
+      resultStars.classList.remove('hidden');
+      resultTitle.textContent = hud.isFinalVictory ? '恭喜全破《Go! Dice!》！' : `第 ${hud.levelId} 關 通關！`;
+      resultSubtitle.textContent = `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}`;
+      btnResultNext.classList.toggle('hidden', hud.isFinalVictory);
+    } else {
+      resultStars.classList.add('hidden');
+      resultTitle.textContent = '挑戰失敗';
+      resultSubtitle.textContent = '生命值已耗盡，重新調整骰面策略再試一次吧！';
+      btnResultNext.classList.add('hidden');
+    }
+  } else {
+    modalResult.classList.add('hidden');
+  }
+}
+
+// ==================== EVENT WIRING ====================
+
+// First gesture unlocks iOS audio context
+window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
+
+$('btn-play').addEventListener('click', () => {
+  engine.startGame(engine.saveData.unlockedLevel);
+});
+
+$('btn-levels').addEventListener('click', () => {
+  audio.playClick();
+  renderLevelSelect();
+  modalLevels.classList.remove('hidden');
+});
+
+$('btn-close-levels').addEventListener('click', () => {
+  audio.playClick();
+  modalLevels.classList.add('hidden');
+});
+
+$('btn-settings').addEventListener('click', () => {
+  audio.playClick();
+  modalSettings.classList.remove('hidden');
+});
+
+$('btn-close-settings').addEventListener('click', () => {
+  audio.playClick();
+  modalSettings.classList.add('hidden');
+});
+
+$('btn-backpack').addEventListener('click', () => {
+  audio.playClick();
+  modalBackpack.classList.remove('hidden');
+});
+
+$('btn-close-backpack').addEventListener('click', () => {
+  audio.playClick();
+  modalBackpack.classList.add('hidden');
+});
+
+btnBagHeal.addEventListener('click', () => {
+  engine.useItem('heal');
+});
+
+btnQuickHeal.addEventListener('click', () => {
+  engine.useItem('heal');
+});
+
+$('btn-camera').addEventListener('click', () => {
+  audio.playClick();
+  settings.cameraPreset = settings.cameraPreset === 'iso' ? 'top' : 'iso';
+  saveSettings(settings);
+  engine.setCameraPreset(settings.cameraPreset);
+  engine.resetCamera();
+  updateDpadPreviews();
+});
+
+$('btn-pause').addEventListener('click', () => engine.pauseGame());
+$('btn-resume').addEventListener('click', () => engine.resumeGame());
+$('btn-restart').addEventListener('click', () => engine.restartLevel());
+$('btn-pause-settings').addEventListener('click', () => {
+  audio.playClick();
+  modalSettings.classList.remove('hidden');
+});
+$('btn-pause-menu').addEventListener('click', () => engine.returnToMenu());
+
+btnResultNext.addEventListener('click', () => engine.nextLevel());
+$('btn-result-retry').addEventListener('click', () => engine.restartLevel());
+$('btn-result-menu').addEventListener('click', () => engine.returnToMenu());
+
+// D-pad tactile buttons
+document.querySelectorAll<HTMLButtonElement>('.dpad-btn').forEach((btn) => {
+  btn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const dir = btn.dataset.dir as 'up' | 'down' | 'left' | 'right';
+    engine.rollScreenDirection(dir);
+  });
+});
+
+// Battle Roll & Items
+const triggerBattleRoll = () => {
+  if (!latestHud?.battle || battleLock) return;
+  battleLock = true;
+  btnBattleRoll.disabled = true;
+  engine.performBattleRoll();
+  window.setTimeout(() => {
+    battleLock = false;
+    btnBattleRoll.disabled = false;
+  }, 260);
+};
+
+btnBattleRoll.addEventListener('click', triggerBattleRoll);
+
+([btnBattleHeal, btnBattleLucky6, btnBattleShield] as HTMLButtonElement[]).forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const item = btn.dataset.item as ItemType;
+    engine.useItem(item);
+  });
+});
+
+// Settings controls
+optBgm.addEventListener('input', () => {
+  settings.bgmVolume = Number(optBgm.value);
+  saveSettings(settings);
+  engine.applySettings(settings);
+});
+optSfx.addEventListener('input', () => {
+  settings.sfxVolume = Number(optSfx.value);
+  saveSettings(settings);
+  engine.applySettings(settings);
+});
+optDpad.addEventListener('change', () => {
+  settings.showDpad = optDpad.checked;
+  saveSettings(settings);
+  syncSettingsInputs();
+});
+optHaptics.addEventListener('change', () => {
+  settings.haptics = optHaptics.checked;
+  saveSettings(settings);
+  engine.applySettings(settings);
+});
+
+// Touch gestures + Keyboard bindings
+attachInputControls(
+  canvasContainer,
+  engine,
+  () => {
+    if (latestHud?.screen === 'playing') engine.pauseGame();
+    else if (latestHud?.screen === 'paused') engine.resumeGame();
+  },
+  triggerBattleRoll
+);
+
+// Keep D-pad previews updated smoothly after camera orbit
+window.setInterval(() => {
+  if (latestHud?.screen === 'playing' && !latestHud.battle) {
+    updateDpadPreviews();
+  }
+}, 220);

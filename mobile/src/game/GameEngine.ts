@@ -1,0 +1,1235 @@
+import * as THREE from 'three';
+import type {
+  ActiveBattle,
+  DiceFaceState,
+  GameSettings,
+  HudSnapshot,
+  Inventory,
+  ItemType,
+  LevelDef,
+  SaveData,
+} from '../types';
+import { audio } from '../services/audio';
+import { haptics } from '../services/haptics';
+import { loadSaveData, persistSaveData } from '../services/storage';
+import { createInitialDiceFaces, rollDiceFaces } from './diceMath';
+import { LEVELS } from './levels';
+import { createDiceMaterials } from './textures';
+import {
+  buildLevelWorld,
+  THEME_PALETTES,
+  TILE_SIZE,
+  tileKey,
+  type BuiltMonster,
+  type BuiltPlatform,
+  type BuiltWorld,
+} from './worldBuilder';
+
+const DICE_SIZE = 1.56;
+const DICE_HALF = DICE_SIZE / 2;
+const ROLL_DURATION = 0.22; // snappy, crisp mobile feel
+const MAX_HP = 50;
+const MAX_LIVES = 5;
+
+interface RollAnim {
+  startPos: THREE.Vector3;
+  endPos: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  axis: THREE.Vector3;
+  dx: number;
+  dz: number;
+  targetGrid: THREE.Vector3;
+  targetPlatform: BuiltPlatform | null;
+  elapsed: number;
+  duration: number;
+}
+
+interface BumpAnim {
+  origin: THREE.Vector3;
+  dir: THREE.Vector3;
+  elapsed: number;
+  duration: number;
+}
+
+interface Particle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+}
+
+export interface BattleRollResult {
+  rolled: number;
+  damageDealt: number;
+  isCrit: boolean;
+  enemyCounterDamage: number;
+  shieldBlocked: boolean;
+  enemyDefeated: boolean;
+  playerDefeated: boolean;
+}
+
+export class GameEngine {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private sunLight: THREE.DirectionalLight;
+  private hemiLight: THREE.HemisphereLight;
+
+  private world: BuiltWorld | null = null;
+  private diceGroup: THREE.Group;
+  private diceMesh: THREE.Mesh;
+  private diceShadow: THREE.Mesh;
+
+  private currentLevel: LevelDef = LEVELS[0];
+  private screen: HudSnapshot['screen'] = 'menu';
+
+  // Player state
+  private gridPos = new THREE.Vector3(0, 0, 2);
+  private faces: DiceFaceState = createInitialDiceFaces();
+  private ridingPlatform: BuiltPlatform | null = null;
+  private rollAnim: RollAnim | null = null;
+  private bumpAnim: BumpAnim | null = null;
+  private bufferedDir: [number, number] | null = null;
+  private squashTimer = 0;
+
+  private hp = MAX_HP;
+  private lives = MAX_LIVES;
+  private livesLostThisRun = 0;
+  private steps = 0;
+  private trapCooldown = 0;
+  private inventory: Inventory = { heal: 1, lucky6: 1, shield: 1 };
+  private activeBattle: ActiveBattle | null = null;
+  private activeMonsterRef: BuiltMonster | null = null;
+  private preBattleGrid = new THREE.Vector3();
+
+  // Camera state
+  private camTarget = new THREE.Vector3();
+  private camYaw = Math.PI * 0.25; // classic 45-degree isometric diorama angle
+  private camPitch = 0.88;
+  private camDistance = 18.5;
+  private cameraPreset: 'iso' | 'top' = 'iso';
+
+  // Particles & polish
+  private particles: Particle[] = [];
+  private particleGeo = new THREE.DodecahedronGeometry(0.14, 0);
+  private time = 0;
+  private rafId = 0;
+  private lastFrame = 0;
+  private toastText: string | null = null;
+  private toastTimeout: number | null = null;
+  private resultStars = 0;
+  private isFinalVictory = false;
+
+  public saveData: SaveData = loadSaveData();
+  private onHudChange: (snapshot: HudSnapshot) => void;
+  private onBattleEvent?: (res: BattleRollResult) => void;
+
+  constructor(
+    container: HTMLElement,
+    onHudChange: (snapshot: HudSnapshot) => void,
+    onBattleEvent?: (res: BattleRollResult) => void
+  ) {
+    this.container = container;
+    this.onHudChange = onHudChange;
+    this.onBattleEvent = onBattleEvent;
+
+    // Renderer tuned for crisp iOS Retina performance
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: false,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+
+    this.camera = new THREE.PerspectiveCamera(
+      42,
+      (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight),
+      0.5,
+      260
+    );
+
+    // Lighting
+    this.hemiLight = new THREE.HemisphereLight(0x9ed8ff, 0x6d8f5e, 0.85);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff6e0, 1.55);
+    this.sunLight.position.set(16, 28, 14);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 90;
+    const d = 24;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0008;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    // Hero Dice Mesh
+    this.diceGroup = new THREE.Group();
+    const diceGeo = new THREE.BoxGeometry(DICE_SIZE, DICE_SIZE, DICE_SIZE);
+    const diceMats = createDiceMaterials();
+    this.diceMesh = new THREE.Mesh(diceGeo, diceMats);
+    this.diceMesh.castShadow = true;
+    this.diceMesh.receiveShadow = true;
+    this.diceGroup.add(this.diceMesh);
+
+    // Crisp contact shadow beneath die
+    this.diceShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.84, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0x0e1a26,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      })
+    );
+    this.diceShadow.rotation.x = -Math.PI / 2;
+    this.scene.add(this.diceShadow);
+    this.scene.add(this.diceGroup);
+
+    window.addEventListener('resize', this.handleResize);
+
+    // Load Level 1 as live menu diorama backdrop
+    this.loadLevel(1, 'menu');
+    this.lastFrame = performance.now();
+    this.loop(this.lastFrame);
+  }
+
+  applySettings(settings: GameSettings): void {
+    haptics.enabled = settings.haptics;
+    audio.setVolumes(settings.bgmVolume, settings.sfxVolume);
+    this.setCameraPreset(settings.cameraPreset);
+  }
+
+  setCameraPreset(preset: 'iso' | 'top'): void {
+    this.cameraPreset = preset;
+    if (preset === 'top') {
+      this.camPitch = 1.24;
+      this.camDistance = 21.5;
+    } else {
+      this.camPitch = 0.86;
+      this.camDistance = 17.5;
+    }
+  }
+
+  orbitCamera(deltaX: number, deltaY: number): void {
+    if (this.screen !== 'playing' || this.activeBattle) return;
+    this.camYaw -= deltaX * 0.0065;
+    this.camPitch = Math.max(0.45, Math.min(1.36, this.camPitch + deltaY * 0.005));
+  }
+
+  zoomCamera(delta: number): void {
+    if (this.screen !== 'playing' || this.activeBattle) return;
+    this.camDistance = Math.max(11, Math.min(28, this.camDistance + delta));
+  }
+
+  resetCamera(): void {
+    this.camYaw = Math.PI * 0.25;
+    this.setCameraPreset(this.cameraPreset);
+  }
+
+  getCameraYaw(): number {
+    return this.camYaw;
+  }
+
+  loadLevel(levelId: number, targetScreen: HudSnapshot['screen'] = 'playing'): void {
+    const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
+    this.currentLevel = def;
+    this.screen = targetScreen;
+
+    // Clean old world
+    if (this.world) {
+      this.scene.remove(this.world.root);
+      this.world = null;
+    }
+    this.clearParticles();
+
+    // Apply theme lighting & fog
+    const pal = THEME_PALETTES[def.theme];
+    this.scene.fog = new THREE.FogExp2(pal.fog, 0.0115);
+    this.sunLight.color.setHex(pal.sunColor);
+    this.sunLight.intensity = pal.sunIntensity;
+    this.hemiLight.color.setHex(pal.hemiSky);
+    this.hemiLight.groundColor.setHex(pal.hemiGround);
+
+    this.world = buildLevelWorld(def);
+    this.scene.add(this.world.root);
+
+    // Reset player state
+    this.gridPos.set(...def.start);
+    this.preBattleGrid.copy(this.gridPos);
+    this.faces = createInitialDiceFaces();
+    this.ridingPlatform = null;
+    this.rollAnim = null;
+    this.bumpAnim = null;
+    this.bufferedDir = null;
+    this.activeBattle = null;
+    this.activeMonsterRef = null;
+    this.hp = MAX_HP;
+    this.lives = MAX_LIVES;
+    this.livesLostThisRun = 0;
+    this.steps = 0;
+    this.trapCooldown = 0;
+    this.resultStars = 0;
+    this.isFinalVictory = false;
+    this.inventory = { heal: 1, lucky6: 1, shield: 1 };
+
+    this.diceMesh.quaternion.identity();
+    this.diceMesh.scale.set(1, 1, 1);
+    this.syncDiceToGrid();
+
+    this.camTarget.copy(this.diceGroup.position);
+    this.camYaw = Math.PI * 0.25;
+    this.setCameraPreset(this.cameraPreset);
+
+    if (targetScreen === 'menu') {
+      audio.playBgm('menu');
+    } else {
+      audio.playBgm('game');
+      this.showToast(`第 ${def.id} 關：${def.name}`);
+    }
+
+    this.emitHud();
+  }
+
+  startGame(levelId?: number): void {
+    audio.unlock();
+    audio.playClick();
+    const id = levelId ?? this.saveData.unlockedLevel;
+    this.loadLevel(id, 'playing');
+  }
+
+  returnToMenu(): void {
+    audio.playClick();
+    this.activeBattle = null;
+    this.activeMonsterRef = null;
+    this.loadLevel(this.currentLevel.id, 'menu');
+  }
+
+  pauseGame(): void {
+    if (this.screen !== 'playing') return;
+    audio.playClick();
+    this.screen = 'paused';
+    this.emitHud();
+  }
+
+  resumeGame(): void {
+    if (this.screen !== 'paused') return;
+    audio.playClick();
+    this.screen = 'playing';
+    this.emitHud();
+  }
+
+  restartLevel(): void {
+    audio.playClick();
+    this.loadLevel(this.currentLevel.id, 'playing');
+  }
+
+  nextLevel(): void {
+    audio.playClick();
+    const next = Math.min(LEVELS.length, this.currentLevel.id + 1);
+    this.loadLevel(next, 'playing');
+  }
+
+  /**
+   * Maps a screen-relative swipe or D-pad direction into the closest grid cardinal direction (dx, dz)
+   * given the current camera yaw angle.
+   */
+  rollScreenDirection(dir: 'up' | 'down' | 'left' | 'right'): void {
+    audio.unlock();
+    if (this.screen !== 'playing' || this.activeBattle) return;
+
+    // Camera looks toward (-sin(yaw), 0, -cos(yaw)) on the XZ plane
+    const fwdX = -Math.sin(this.camYaw);
+    const fwdZ = -Math.cos(this.camYaw);
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+
+    let vx = 0;
+    let vz = 0;
+    if (dir === 'up') {
+      vx = fwdX;
+      vz = fwdZ;
+    } else if (dir === 'down') {
+      vx = -fwdX;
+      vz = -fwdZ;
+    } else if (dir === 'right') {
+      vx = rightX;
+      vz = rightZ;
+    } else {
+      vx = -rightX;
+      vz = -rightZ;
+    }
+
+    let dx = 0;
+    let dz = 0;
+    if (Math.abs(vx) >= Math.abs(vz)) {
+      dx = vx >= 0 ? 1 : -1;
+    } else {
+      dz = vz >= 0 ? 1 : -1;
+    }
+    this.requestRoll(dx, dz);
+  }
+
+  /**
+   * Computes which dice face will land on top if the player rolls in each screen direction.
+   */
+  getScreenRollPreviews(): Record<'up' | 'down' | 'left' | 'right', number> {
+    const dirs: Array<'up' | 'down' | 'left' | 'right'> = ['up', 'down', 'left', 'right'];
+    const result = { up: 1, down: 1, left: 1, right: 1 };
+    const fwdX = -Math.sin(this.camYaw);
+    const fwdZ = -Math.cos(this.camYaw);
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+
+    for (const dir of dirs) {
+      let vx = 0;
+      let vz = 0;
+      if (dir === 'up') { vx = fwdX; vz = fwdZ; }
+      else if (dir === 'down') { vx = -fwdX; vz = -fwdZ; }
+      else if (dir === 'right') { vx = rightX; vz = rightZ; }
+      else { vx = -rightX; vz = -rightZ; }
+
+      const dx = Math.abs(vx) >= Math.abs(vz) ? (vx >= 0 ? 1 : -1) : 0;
+      const dz = Math.abs(vx) < Math.abs(vz) ? (vz >= 0 ? 1 : -1) : 0;
+      result[dir] = rollDiceFaces(this.faces, dx, dz).top;
+    }
+    return result;
+  }
+
+  requestRoll(dx: number, dz: number): void {
+    if (this.screen !== 'playing' || this.activeBattle || !this.world) return;
+    if (this.rollAnim) {
+      // Input buffer: queue 1 next roll so fast swiping feels responsive
+      this.bufferedDir = [dx, dz];
+      return;
+    }
+    if (this.bumpAnim) return;
+
+    const baseGrid = this.ridingPlatform
+      ? new THREE.Vector3(
+          Math.round(this.ridingPlatform.currentGrid.x),
+          Math.round(this.ridingPlatform.currentGrid.y),
+          Math.round(this.ridingPlatform.currentGrid.z)
+        )
+      : this.gridPos.clone();
+
+    const tx = baseGrid.x + dx;
+    const tz = baseGrid.z + dz;
+    const ty = baseGrid.y;
+
+    // 1. Check if boarding a docked moving platform / elevator
+    let targetPlatform: BuiltPlatform | null = null;
+    for (const plat of this.world.platforms) {
+      if (plat === this.ridingPlatform) continue;
+      const distXZ = Math.hypot(plat.currentGrid.x - tx, plat.currentGrid.z - tz);
+      const distY = Math.abs(plat.currentGrid.y - ty);
+      if (distXZ < 0.58 && distY < 0.45) {
+        targetPlatform = plat;
+        break;
+      }
+    }
+
+    // 2. Otherwise check static island tile at matching elevation (not blocked by a prop)
+    let canMove = false;
+    let landingY = ty;
+    if (targetPlatform) {
+      canMove = true;
+      landingY = targetPlatform.currentGrid.y;
+    } else {
+      // If currently riding a platform, only disembark when platform is close to grid center
+      const platAligned =
+        !this.ridingPlatform ||
+        (Math.hypot(
+          this.ridingPlatform.currentGrid.x - baseGrid.x,
+          this.ridingPlatform.currentGrid.z - baseGrid.z
+        ) < 0.55 &&
+          Math.abs(this.ridingPlatform.currentGrid.y - baseGrid.y) < 0.45);
+
+      const key = tileKey(tx, tz);
+      const tileY = this.world.walkableTiles.get(key);
+      if (
+        platAligned &&
+        tileY !== undefined &&
+        Math.abs(tileY - ty) < 0.45 &&
+        !this.world.blockedTiles.has(key)
+      ) {
+        canMove = true;
+        landingY = tileY;
+      }
+    }
+
+    if (!canMove) {
+      // Tactile bump feedback at edge or obstacle
+      this.bumpAnim = {
+        origin: this.diceGroup.position.clone(),
+        dir: new THREE.Vector3(dx, 0, dz),
+        elapsed: 0,
+        duration: 0.14,
+      };
+      void haptics.light();
+      return;
+    }
+
+    this.preBattleGrid.copy(baseGrid);
+    const startPos = this.diceGroup.position.clone();
+    const endPos = targetPlatform
+      ? new THREE.Vector3(
+          targetPlatform.currentGrid.x * TILE_SIZE,
+          targetPlatform.currentGrid.y * TILE_SIZE + DICE_HALF,
+          targetPlatform.currentGrid.z * TILE_SIZE
+        )
+      : new THREE.Vector3(tx * TILE_SIZE, landingY * TILE_SIZE + DICE_HALF, tz * TILE_SIZE);
+
+    // Axis for 90-degree roll matching diceMath.ts
+    const axis =
+      dx === 1
+        ? new THREE.Vector3(0, 0, -1)
+        : dx === -1
+          ? new THREE.Vector3(0, 0, 1)
+          : dz === 1
+            ? new THREE.Vector3(1, 0, 0)
+            : new THREE.Vector3(-1, 0, 0);
+
+    this.ridingPlatform = null;
+    this.rollAnim = {
+      startPos,
+      endPos,
+      startQuat: this.diceMesh.quaternion.clone(),
+      axis,
+      dx,
+      dz,
+      targetGrid: new THREE.Vector3(tx, landingY, tz),
+      targetPlatform,
+      elapsed: 0,
+      duration: ROLL_DURATION,
+    };
+  }
+
+  /**
+   * Battle Action: Roll attack dice!
+   */
+  performBattleRoll(): BattleRollResult | null {
+    if (!this.activeBattle || this.activeBattle.isRolling || !this.activeMonsterRef) return null;
+
+    this.activeBattle.isRolling = true;
+    const isLucky = this.activeBattle.lucky6Armed;
+    this.activeBattle.lucky6Armed = false;
+
+    const rolled = isLucky ? 6 : Math.floor(Math.random() * 6) + 1;
+    const isCrit = rolled === 6;
+    const damageDealt = isCrit ? rolled + 2 : rolled;
+
+    this.activeBattle.turnCount++;
+    this.activeBattle.enemyHp = Math.max(0, this.activeBattle.enemyHp - damageDealt);
+    this.activeMonsterRef.hp = this.activeBattle.enemyHp;
+    this.activeMonsterRef.hitFlash = 0.25;
+
+    audio.playHit(isCrit);
+    if (isCrit) {
+      void haptics.heavy();
+    } else {
+      void haptics.medium();
+    }
+
+    let enemyCounterDamage = 0;
+    let shieldBlocked = false;
+    const enemyDefeated = this.activeBattle.enemyHp <= 0;
+    let playerDefeated = false;
+
+    if (enemyDefeated) {
+      this.defeatActiveMonster();
+    } else {
+      if (this.activeBattle.shieldTurns > 0) {
+        this.activeBattle.shieldTurns--;
+        shieldBlocked = true;
+      } else {
+        enemyCounterDamage = this.activeBattle.enemyDamage;
+        this.hp = Math.max(0, this.hp - enemyCounterDamage);
+        if (this.hp <= 0) {
+          playerDefeated = true;
+          this.handlePlayerDeath();
+        }
+      }
+    }
+
+    if (this.activeBattle) {
+      this.activeBattle.isRolling = false;
+    }
+
+    const res: BattleRollResult = {
+      rolled,
+      damageDealt,
+      isCrit,
+      enemyCounterDamage,
+      shieldBlocked,
+      enemyDefeated,
+      playerDefeated,
+    };
+
+    this.onBattleEvent?.(res);
+    this.emitHud();
+    return res;
+  }
+
+  /**
+   * Use backpack item (works both in exploration for heal and in battle for all items).
+   */
+  useItem(item: ItemType): boolean {
+    if (this.inventory[item] <= 0) return false;
+
+    if (item === 'heal') {
+      if (this.hp >= MAX_HP) {
+        this.showToast('血量已滿！');
+        return false;
+      }
+      this.inventory.heal--;
+      this.hp = Math.min(MAX_HP, this.hp + 18);
+      audio.playHeal();
+      void haptics.success();
+      this.spawnBurst(this.diceGroup.position, 0x3be083, 12);
+      this.showToast('使用回復藥水：HP +18');
+      this.emitHud();
+      return true;
+    }
+
+    if (item === 'lucky6') {
+      if (!this.activeBattle) {
+        this.showToast('「必出六點」請在戰鬥中使用！');
+        return false;
+      }
+      if (this.activeBattle.lucky6Armed) {
+        this.showToast('已啟用必出六點效果！');
+        return false;
+      }
+      this.inventory.lucky6--;
+      this.activeBattle.lucky6Armed = true;
+      audio.playChestOpen();
+      void haptics.medium();
+      this.showToast('幸運六面已啟動：下一次攻擊必出 6 暴擊！');
+      this.emitHud();
+      return true;
+    }
+
+    if (item === 'shield') {
+      if (!this.activeBattle) {
+        this.showToast('「鐵壁護盾」請在戰鬥中使用！');
+        return false;
+      }
+      this.inventory.shield--;
+      this.activeBattle.shieldTurns += 2;
+      audio.playHeal();
+      void haptics.medium();
+      this.showToast('鐵壁護盾啟動：免疫接下來 2 回合敵人反擊！');
+      this.emitHud();
+      return true;
+    }
+
+    return false;
+  }
+
+  private finishRoll(anim: RollAnim): void {
+    this.gridPos.copy(anim.targetGrid);
+    this.ridingPlatform = anim.targetPlatform;
+    this.faces = rollDiceFaces(this.faces, anim.dx, anim.dz);
+
+    // Snap quaternion cleanly to orthogonal axes so zero drift accumulates
+    const finalQuat = new THREE.Quaternion()
+      .setFromAxisAngle(anim.axis, Math.PI / 2)
+      .multiply(anim.startQuat);
+    this.diceMesh.quaternion.copy(this.snapQuaternion(finalQuat));
+    this.syncDiceToGrid();
+
+    this.steps++;
+    this.squashTimer = 0.14;
+    audio.playDiceStep();
+    void haptics.light();
+    this.spawnBurst(
+      new THREE.Vector3(this.diceGroup.position.x, this.diceGroup.position.y - DICE_HALF + 0.08, this.diceGroup.position.z),
+      0xf2ebd9,
+      6
+    );
+
+    this.checkTileInteractions();
+    this.emitHud();
+
+    // Consume buffered input if no battle or modal interrupted
+    if (this.bufferedDir && this.screen === 'playing' && !this.activeBattle) {
+      const [bdx, bdz] = this.bufferedDir;
+      this.bufferedDir = null;
+      this.requestRoll(bdx, bdz);
+    } else {
+      this.bufferedDir = null;
+    }
+  }
+
+  private checkTileInteractions(): void {
+    if (!this.world || this.screen !== 'playing') return;
+
+    const gx = Math.round(this.gridPos.x);
+    const gy = Math.round(this.gridPos.y);
+    const gz = Math.round(this.gridPos.z);
+
+    // 1. Chest pickup
+    for (const chest of this.world.chests) {
+      if (
+        !chest.opened &&
+        chest.def.x === gx &&
+        chest.def.z === gz &&
+        Math.abs(chest.def.y - gy) < 0.5
+      ) {
+        chest.opened = true;
+        this.inventory[chest.def.item]++;
+        audio.playChestOpen();
+        void haptics.success();
+        const label =
+          chest.def.item === 'heal'
+            ? '回復藥水 (+18 HP)'
+            : chest.def.item === 'lucky6'
+              ? '幸運六面 (必出 6 暴擊)'
+              : '鐵壁護盾 (2 回合免傷)';
+        this.showToast(`開啟寶箱！獲得【${label}】`);
+        this.spawnBurst(chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xffd359, 16);
+      }
+    }
+
+    // 2. Monster encounter -> Start Battle with Top-Face Ambush Damage!
+    for (const mons of this.world.monsters) {
+      if (
+        !mons.defeated &&
+        mons.def.x === gx &&
+        mons.def.z === gz &&
+        Math.abs(mons.def.y - gy) < 0.5
+      ) {
+        this.startBattle(mons);
+        return;
+      }
+    }
+
+    // 3. Portal exit (if unlocked)
+    const [px, py, pz] = this.currentLevel.portal;
+    if (this.world.portal.unlocked && px === gx && pz === gz && Math.abs(py - gy) < 0.5) {
+      this.handleLevelClear();
+    }
+  }
+
+  private startBattle(mons: BuiltMonster): void {
+    const ambushDice = this.faces.top;
+    const isCritAmbush = ambushDice === 6;
+    const openingDamage = isCritAmbush ? ambushDice + 3 : ambushDice;
+
+    mons.hp = Math.max(0, mons.hp - openingDamage);
+    mons.hitFlash = 0.3;
+
+    audio.playBattleStart();
+    void haptics.medium();
+
+    if (mons.hp <= 0) {
+      this.activeMonsterRef = mons;
+      this.defeatActiveMonster();
+      this.showToast(`先手 ${ambushDice} 點直接秒殺 ${mons.def.name}！`);
+      return;
+    }
+
+    // Step hero die smoothly back to pre-battle tile while facing enemy
+    this.gridPos.copy(this.preBattleGrid);
+    this.syncDiceToGrid();
+
+    this.activeMonsterRef = mons;
+    this.activeBattle = {
+      monsterId: mons.def.id,
+      name: mons.def.name,
+      kind: mons.def.kind,
+      enemyHp: mons.hp,
+      enemyMaxHp: mons.maxHp,
+      enemyDamage: mons.def.damage,
+      ambushDice,
+      isCritAmbush,
+      shieldTurns: 0,
+      lucky6Armed: false,
+      turnCount: 0,
+      isRolling: false,
+    };
+
+    this.emitHud();
+  }
+
+  private defeatActiveMonster(): void {
+    const mons = this.activeMonsterRef;
+    if (!mons || !this.world) return;
+    mons.defeated = true;
+    mons.group.visible = false;
+    this.spawnBurst(mons.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xff7b47, 22);
+
+    this.activeBattle = null;
+    this.activeMonsterRef = null;
+    void haptics.success();
+
+    const remaining = this.world.monsters.filter((m) => !m.defeated).length;
+    if (remaining === 0 && !this.world.portal.unlocked) {
+      this.world.portal.unlocked = true;
+      audio.playPortalUnlock();
+      this.spawnBurst(this.world.portal.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd359, 24);
+      this.showToast('全部守衛已擊倒！金色傳送門已開啟！');
+    } else {
+      this.showToast(`擊敗 ${mons.def.name}！剩餘守衛：${remaining}`);
+    }
+  }
+
+  private handlePlayerDeath(): void {
+    audio.playHurt();
+    void haptics.error();
+    this.lives--;
+    this.livesLostThisRun++;
+    this.activeBattle = null;
+    this.activeMonsterRef = null;
+
+    if (this.lives <= 0) {
+      this.screen = 'gameover';
+      audio.playGameOver();
+      this.emitHud();
+      return;
+    }
+
+    // Respawn on start tile with fresh HP
+    this.hp = MAX_HP;
+    this.gridPos.set(...this.currentLevel.start);
+    this.ridingPlatform = null;
+    this.rollAnim = null;
+    this.syncDiceToGrid();
+    this.showToast(`生命值歸零！回到起點（剩餘生命：${this.lives}）`);
+    this.emitHud();
+  }
+
+  private handleLevelClear(): void {
+    if (!this.world) return;
+    this.screen = 'victory';
+    this.isFinalVictory = this.currentLevel.id === LEVELS.length;
+
+    const allChests = this.world.chests.every((c) => c.opened);
+    let stars = 1;
+    if (this.livesLostThisRun === 0) stars++;
+    if (allChests || this.steps <= this.currentLevel.parSteps) stars++;
+    this.resultStars = stars;
+
+    // Persist record & unlock next stage
+    const prev = this.saveData.records[this.currentLevel.id] ?? {
+      cleared: false,
+      stars: 0,
+      bestSteps: null,
+    };
+    this.saveData.records[this.currentLevel.id] = {
+      cleared: true,
+      stars: Math.max(prev.stars, stars),
+      bestSteps: prev.bestSteps === null ? this.steps : Math.min(prev.bestSteps, this.steps),
+    };
+    if (this.currentLevel.id < LEVELS.length) {
+      this.saveData.unlockedLevel = Math.max(this.saveData.unlockedLevel, this.currentLevel.id + 1);
+    }
+    persistSaveData(this.saveData);
+
+    audio.playVictory();
+    void haptics.success();
+    this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd359, 32);
+    this.emitHud();
+  }
+
+  private syncDiceToGrid(): void {
+    this.diceGroup.position.set(
+      this.gridPos.x * TILE_SIZE,
+      this.gridPos.y * TILE_SIZE + DICE_HALF,
+      this.gridPos.z * TILE_SIZE
+    );
+  }
+
+  private snapQuaternion(q: THREE.Quaternion): THREE.Quaternion {
+    const m = new THREE.Matrix4().makeRotationFromQuaternion(q);
+    const e = m.elements;
+    for (let i = 0; i < 16; i++) {
+      if (i === 12 || i === 13 || i === 14) continue;
+      e[i] = Math.abs(e[i]) > 0.5 ? Math.sign(e[i]) : 0;
+    }
+    e[15] = 1;
+    return new THREE.Quaternion().setFromRotationMatrix(m);
+  }
+
+  private spawnBurst(origin: THREE.Vector3, color: number, count: number): void {
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+    });
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(this.particleGeo, mat);
+      mesh.position.copy(origin);
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 1.4 + Math.random() * 2.8;
+      const vel = new THREE.Vector3(
+        Math.cos(angle) * spd,
+        2.2 + Math.random() * 3.2,
+        Math.sin(angle) * spd
+      );
+      this.scene.add(mesh);
+      this.particles.push({ mesh, vel, life: 0, maxLife: 0.45 + Math.random() * 0.3 });
+    }
+  }
+
+  private clearParticles(): void {
+    for (const p of this.particles) {
+      this.scene.remove(p.mesh);
+    }
+    this.particles = [];
+  }
+
+  private showToast(msg: string): void {
+    this.toastText = msg;
+    if (this.toastTimeout !== null) {
+      window.clearTimeout(this.toastTimeout);
+    }
+    this.toastTimeout = window.setTimeout(() => {
+      this.toastText = null;
+      this.emitHud();
+    }, 2600);
+    this.emitHud();
+  }
+
+  private emitHud(): void {
+    const monstersTotal = this.world ? this.world.monsters.length : 0;
+    const monstersDefeated = this.world ? this.world.monsters.filter((m) => m.defeated).length : 0;
+    const chestsTotal = this.world ? this.world.chests.length : 0;
+    const chestsOpened = this.world ? this.world.chests.filter((c) => c.opened).length : 0;
+
+    this.onHudChange({
+      screen: this.screen,
+      levelId: this.currentLevel.id,
+      levelName: this.currentLevel.name,
+      hp: this.hp,
+      maxHp: MAX_HP,
+      lives: this.lives,
+      maxLives: MAX_LIVES,
+      steps: this.steps,
+      monstersDefeated,
+      monstersTotal,
+      chestsOpened,
+      chestsTotal,
+      portalUnlocked: this.world?.portal.unlocked ?? false,
+      faces: { ...this.faces },
+      rollPreviews: this.getScreenRollPreviews(),
+      inventory: { ...this.inventory },
+      battle: this.activeBattle ? { ...this.activeBattle } : null,
+      toast: this.toastText,
+      resultStars: this.resultStars,
+      isFinalVictory: this.isFinalVictory,
+    });
+  }
+
+  private loop = (now: number): void => {
+    this.rafId = requestAnimationFrame(this.loop);
+    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+
+    if (this.screen !== 'paused') {
+      this.time += dt;
+      this.updateWorld(dt);
+      this.updateDice(dt);
+      this.updateParticles(dt);
+    }
+    this.updateCamera(dt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private updateWorld(dt: number): void {
+    if (!this.world) return;
+
+    // 1. Animate low-poly ocean waves
+    const pos = this.world.water.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vz = pos.getZ(i);
+      const wave = Math.sin(vx * 0.14 + this.time * 1.4) * 0.24 + Math.cos(vz * 0.16 + this.time * 1.1) * 0.2;
+      pos.setY(i, this.world.waterBaseY[i] + wave);
+    }
+    pos.needsUpdate = true;
+
+    // 2. Drifting sky clouds
+    for (let i = 0; i < this.world.clouds.length; i++) {
+      const c = this.world.clouds[i];
+      c.position.x += dt * (0.45 + (i % 3) * 0.18);
+      if (c.position.x > 55) c.position.x = -55;
+    }
+
+    // 3. Moving platforms & elevators (smooth dwell at endpoints)
+    for (const plat of this.world.platforms) {
+      plat.phaseTime += dt;
+      const moveDur = Math.max(1.2, (plat.def.period - plat.def.pauseAtEnds * 2) / 2);
+      const cycle = plat.def.pauseAtEnds * 2 + moveDur * 2;
+      const t = plat.phaseTime % cycle;
+
+      let alpha = 0;
+      if (t < plat.def.pauseAtEnds) {
+        alpha = 0;
+        plat.atEndA = true;
+        plat.atEndB = false;
+      } else if (t < plat.def.pauseAtEnds + moveDur) {
+        const u = (t - plat.def.pauseAtEnds) / moveDur;
+        alpha = u * u * (3 - 2 * u); // smoothstep
+        plat.atEndA = false;
+        plat.atEndB = false;
+      } else if (t < plat.def.pauseAtEnds * 2 + moveDur) {
+        alpha = 1;
+        plat.atEndA = false;
+        plat.atEndB = true;
+      } else {
+        const u = (t - (plat.def.pauseAtEnds * 2 + moveDur)) / moveDur;
+        alpha = 1 - u * u * (3 - 2 * u);
+        plat.atEndA = false;
+        plat.atEndB = false;
+      }
+
+      const fx = plat.def.from[0];
+      const fy = plat.def.from[1];
+      const fz = plat.def.from[2];
+      const tx = plat.def.to[0];
+      const ty = plat.def.to[1];
+      const tz = plat.def.to[2];
+
+      plat.currentGrid.set(
+        fx + (tx - fx) * alpha,
+        fy + (ty - fy) * alpha,
+        fz + (tz - fz) * alpha
+      );
+      plat.group.position.set(
+        plat.currentGrid.x * TILE_SIZE,
+        plat.currentGrid.y * TILE_SIZE,
+        plat.currentGrid.z * TILE_SIZE
+      );
+    }
+
+    // 4. Monsters idle animation & hit flash
+    for (let i = 0; i < this.world.monsters.length; i++) {
+      const m = this.world.monsters[i];
+      if (m.defeated) continue;
+      const bob = Math.sin(this.time * 3.1 + i * 1.4) * 0.12;
+      m.bodyMesh.position.y = bob;
+      m.bodyMesh.rotation.y = Math.sin(this.time * 1.2 + i) * 0.35;
+      if (m.hitFlash > 0) {
+        m.hitFlash = Math.max(0, m.hitFlash - dt);
+        const s = 1 + Math.sin(m.hitFlash * 40) * 0.12;
+        m.bodyMesh.scale.set(s, 2 - s, s);
+      } else {
+        m.bodyMesh.scale.set(1, 1, 1);
+      }
+    }
+
+    // 5. Chests idle gem float & lid opening animation
+    for (const chest of this.world.chests) {
+      if (chest.opened) {
+        chest.openAnim = Math.min(1, chest.openAnim + dt * 4.5);
+        chest.lidPivot.rotation.x = -chest.openAnim * 1.65;
+        chest.gemMesh.visible = false;
+      } else {
+        chest.gemMesh.position.y = 1.12 + Math.sin(this.time * 3.2) * 0.14;
+        chest.gemMesh.rotation.y += dt * 1.8;
+      }
+    }
+
+    // 6. Rhythmic traps
+    if (this.trapCooldown > 0) {
+      this.trapCooldown = Math.max(0, this.trapCooldown - dt);
+    }
+    for (const trap of this.world.traps) {
+      const cycle = (this.time + (trap.def.phase ?? 0)) % trap.def.period;
+      const active = cycle < trap.def.period * 0.48;
+      trap.active = active;
+      const targetY = active ? 0 : -0.46;
+      trap.blades.position.y += (targetY - trap.blades.position.y) * Math.min(1, dt * 14);
+      if (active) {
+        trap.blades.rotation.y += dt * 4.5;
+      }
+      trap.ringMat.emissiveIntensity = active ? 1.15 : 0.15;
+
+      // Damage player if standing on active trap
+      if (
+        active &&
+        this.screen === 'playing' &&
+        !this.activeBattle &&
+        !this.rollAnim &&
+        this.trapCooldown <= 0 &&
+        Math.round(this.gridPos.x) === trap.def.x &&
+        Math.round(this.gridPos.z) === trap.def.z &&
+        Math.abs(this.gridPos.y - trap.def.y) < 0.5
+      ) {
+        this.trapCooldown = 1.6;
+        this.hp = Math.max(0, this.hp - trap.def.damage);
+        audio.playHurt();
+        void haptics.heavy();
+        this.spawnBurst(this.diceGroup.position, 0xff4c3b, 14);
+        this.showToast(`踩中機關陷阱！HP -${trap.def.damage}`);
+        if (this.hp <= 0) {
+          this.handlePlayerDeath();
+        } else {
+          this.emitHud();
+        }
+      }
+    }
+
+    // 7. Exit portal animation
+    const portal = this.world.portal;
+    portal.ringOuter.rotation.z += dt * (portal.unlocked ? 1.6 : 0.25);
+    portal.ringInner.rotation.z -= dt * (portal.unlocked ? 2.4 : 0.35);
+    if (portal.unlocked) {
+      portal.ringMat.color.setHex(0xffd359);
+      portal.ringMat.emissive.setHex(0xffa600);
+      portal.ringMat.emissiveIntensity = 1.2 + Math.sin(this.time * 4.5) * 0.35;
+      portal.beamMat.opacity = 0.24 + Math.sin(this.time * 4) * 0.08;
+    } else {
+      portal.ringMat.color.setHex(0x6f7f96);
+      portal.ringMat.emissive.setHex(0x2a364a);
+      portal.ringMat.emissiveIntensity = 0.4;
+      portal.beamMat.opacity = 0;
+    }
+  }
+
+  private updateDice(dt: number): void {
+    if (this.rollAnim) {
+      const a = this.rollAnim;
+      a.elapsed += dt;
+      const t = Math.min(1, a.elapsed / a.duration);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+      // Update endPos dynamically if boarding a moving platform
+      if (a.targetPlatform) {
+        a.endPos.set(
+          a.targetPlatform.currentGrid.x * TILE_SIZE,
+          a.targetPlatform.currentGrid.y * TILE_SIZE + DICE_HALF,
+          a.targetPlatform.currentGrid.z * TILE_SIZE
+        );
+      }
+
+      const px = THREE.MathUtils.lerp(a.startPos.x, a.endPos.x, ease);
+      const pz = THREE.MathUtils.lerp(a.startPos.z, a.endPos.z, ease);
+      const baseY = THREE.MathUtils.lerp(a.startPos.y, a.endPos.y, ease);
+      const arcLift = (Math.SQRT2 - 1) * DICE_HALF * Math.sin(t * Math.PI) * 1.15;
+      this.diceGroup.position.set(px, baseY + arcLift, pz);
+
+      const qStep = new THREE.Quaternion().setFromAxisAngle(a.axis, ease * (Math.PI / 2));
+      this.diceMesh.quaternion.copy(qStep).multiply(a.startQuat);
+
+      if (t >= 1) {
+        this.rollAnim = null;
+        this.finishRoll(a);
+      }
+    } else if (this.bumpAnim) {
+      const b = this.bumpAnim;
+      b.elapsed += dt;
+      const t = Math.min(1, b.elapsed / b.duration);
+      const offset = Math.sin(t * Math.PI) * 0.26;
+      this.diceGroup.position.copy(b.origin).addScaledVector(b.dir, offset);
+      if (t >= 1) {
+        this.diceGroup.position.copy(b.origin);
+        this.bumpAnim = null;
+      }
+    } else if (this.ridingPlatform) {
+      this.gridPos.copy(this.ridingPlatform.currentGrid);
+      this.diceGroup.position.set(
+        this.ridingPlatform.currentGrid.x * TILE_SIZE,
+        this.ridingPlatform.currentGrid.y * TILE_SIZE + DICE_HALF,
+        this.ridingPlatform.currentGrid.z * TILE_SIZE
+      );
+    }
+
+    // Subtle squash-and-stretch on landing
+    if (this.squashTimer > 0) {
+      this.squashTimer = Math.max(0, this.squashTimer - dt);
+      const s = Math.sin((this.squashTimer / 0.14) * Math.PI);
+      this.diceMesh.scale.set(1 + s * 0.08, 1 - s * 0.11, 1 + s * 0.08);
+    } else {
+      this.diceMesh.scale.set(1, 1, 1);
+    }
+
+    // Sync contact shadow
+    const groundY = (this.ridingPlatform ? this.ridingPlatform.currentGrid.y : this.gridPos.y) * TILE_SIZE;
+    this.diceShadow.position.set(this.diceGroup.position.x, groundY + 0.03, this.diceGroup.position.z);
+    const heightAbove = Math.max(0, this.diceGroup.position.y - DICE_HALF - groundY);
+    const shadowScale = Math.max(0.65, 1 - heightAbove * 0.35);
+    this.diceShadow.scale.setScalar(shadowScale);
+  }
+
+  private updateParticles(dt: number): void {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.scene.remove(p.mesh);
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vel.y -= 9.5 * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.rotation.x += dt * 6;
+      p.mesh.rotation.y += dt * 5;
+      const s = Math.max(0.01, 1 - p.life / p.maxLife);
+      p.mesh.scale.setScalar(s);
+    }
+  }
+
+  private updateCamera(dt: number): void {
+    if (this.screen === 'menu') {
+      this.camYaw += dt * 0.14;
+      this.camTarget.lerp(new THREE.Vector3(0, 0.8, -1.5), Math.min(1, dt * 3));
+      const dist = 21;
+      const pitch = 0.72;
+      this.camera.position.set(
+        this.camTarget.x + Math.sin(this.camYaw) * Math.cos(pitch) * dist,
+        this.camTarget.y + Math.sin(pitch) * dist,
+        this.camTarget.z + Math.cos(this.camYaw) * Math.cos(pitch) * dist
+      );
+      this.camera.lookAt(this.camTarget);
+      return;
+    }
+
+    const desiredTarget = this.diceGroup.position.clone();
+    this.camTarget.lerp(desiredTarget, Math.min(1, dt * 7.5));
+
+    const horiz = Math.cos(this.camPitch) * this.camDistance;
+    const vert = Math.sin(this.camPitch) * this.camDistance;
+
+    this.camera.position.set(
+      this.camTarget.x + Math.sin(this.camYaw) * horiz,
+      this.camTarget.y + vert,
+      this.camTarget.z + Math.cos(this.camYaw) * horiz
+    );
+    this.camera.lookAt(this.camTarget);
+
+    // Keep shadow frustum centered near hero die
+    this.sunLight.position.set(this.camTarget.x + 16, this.camTarget.y + 28, this.camTarget.z + 14);
+    this.sunLight.target.position.copy(this.camTarget);
+  }
+
+  private handleResize = (): void => {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener('resize', this.handleResize);
+    this.renderer.dispose();
+  }
+}

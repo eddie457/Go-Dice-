@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#5ab2f5" />
+    <meta
+      name="description"
+      content="Go! Dice! — 3D 翻滾骰子冒險解謎與回合戰鬥遊戲，專為 iOS 觸控體驗優化重製。"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='4' y='4' width='92' height='92' rx='22' fill='%23fbf7ee' stroke='%23d8ccb7' stroke-width='6'/%3E%3Ccircle cx='50' cy='50' r='16' fill='%23d9382e'/%3E%3C/svg%3E"
+    />
+    <title>Go! Dice! — 3D 翻滾骰子冒險</title>
+  </head>
+  <body>
+    <main id="app" class="app-shell">
+      <!-- Fullscreen 3D Canvas Viewport -->
+      <div id="canvas-container" class="canvas-container" aria-label="Go! Dice! 3D 遊戲場景"></div>
+
+      <!-- Subtle Floating Toast Notification -->
+      <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+      <!-- TITLE MENU OVERLAY -->
+      <section id="screen-menu" class="overlay-screen screen-menu">
+        <div class="menu-header">
+          <div class="emblem-die" id="menu-emblem-die" aria-hidden="true"></div>
+          <h1 class="game-title">Go! Dice!</h1>
+          <p class="game-subtitle">3D 翻滾骰子冒險 · iOS 重製版</p>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-play" class="btn btn-primary btn-lg">開始冒險</button>
+          <div class="menu-secondary-row">
+            <button id="btn-levels" class="btn btn-ivory">選擇關卡</button>
+            <button id="btn-settings" class="btn btn-ivory">遊戲設定</button>
+          </div>
+          <p class="menu-hint">滑動翻滾骰子 · 頂面點數即為先手攻擊傷害</p>
+        </div>
+      </section>
+
+      <!-- IN-GAME HUD -->
+      <section id="hud-layer" class="hud-layer hidden">
+        <!-- Top Status Bar -->
+        <header class="hud-top">
+          <div class="hud-stat-group">
+            <div class="stat-pill hp-pill">
+              <span class="stat-label">HP</span>
+              <div class="bar-track">
+                <div id="hud-hp-fill" class="bar-fill bar-hp"></div>
+              </div>
+              <span id="hud-hp-text" class="stat-num">50</span>
+            </div>
+
+            <div class="stat-pill life-pill" aria-label="剩餘生命">
+              <span class="heart-icon">♥</span>
+              <span id="hud-life-text" class="stat-num">5</span>
+            </div>
+
+            <div id="hud-obj-pill" class="stat-pill obj-pill">
+              <span id="hud-obj-text">守衛 0/3</span>
+            </div>
+          </div>
+
+          <div class="hud-tool-group">
+            <button id="btn-backpack" class="icon-btn" title="道具背包" aria-label="道具背包">
+              <span class="icon-glyph">🎒</span>
+              <span id="hud-bag-badge" class="badge-count">3</span>
+            </button>
+            <button id="btn-camera" class="icon-btn" title="切換視角" aria-label="切換視角">
+              <span id="hud-cam-glyph" class="icon-glyph">🎥</span>
+            </button>
+            <button id="btn-pause" class="icon-btn" title="暫停" aria-label="暫停">
+              <span class="icon-glyph">❚❚</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Bottom Controls Area -->
+        <footer class="hud-bottom">
+          <!-- Tactile D-Pad with Next-Face Preview -->
+          <div id="dpad-container" class="dpad-pad" aria-label="方向控制盤">
+            <button id="dpad-up" class="dpad-btn dpad-up" data-dir="up" aria-label="向上翻滾">
+              <span class="dpad-arrow">▲</span>
+              <span id="preview-up" class="dpad-preview">2</span>
+            </button>
+            <button id="dpad-left" class="dpad-btn dpad-left" data-dir="left" aria-label="向左翻滾">
+              <span class="dpad-arrow">◀</span>
+              <span id="preview-left" class="dpad-preview">4</span>
+            </button>
+            <button id="dpad-right" class="dpad-btn dpad-right" data-dir="right" aria-label="向右翻滾">
+              <span class="dpad-arrow">▶</span>
+              <span id="preview-right" class="dpad-preview">3</span>
+            </button>
+            <button id="dpad-down" class="dpad-btn dpad-down" data-dir="down" aria-label="向下翻滾">
+              <span class="dpad-arrow">▼</span>
+              <span id="preview-down" class="dpad-preview">5</span>
+            </button>
+            <div class="dpad-center" aria-hidden="true"></div>
+          </div>
+
+          <!-- Current Top Face & Quick Action -->
+          <div class="hud-right-dock">
+            <button id="btn-quick-heal" class="quick-heal-btn hidden" aria-label="使用回復藥水">
+              <span class="qh-icon">🧪</span>
+              <span id="qh-count" class="qh-count">1</span>
+            </button>
+            <div id="hero-die-card" class="hero-die-card" aria-label="目前骰子頂面點數">
+              <div id="hero-die-svg" class="hero-die-svg"></div>
+              <div class="hero-die-meta">
+                <span class="hero-die-label">頂面點數</span>
+                <span id="hero-die-status" class="hero-die-status">先手 +6</span>
+              </div>
+            </div>
+          </div>
+        </footer>
+      </section>
+
+      <!-- BATTLE MODAL -->
+      <section id="modal-battle" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="battle-enemy-name">
+        <div class="modal-card battle-card">
+          <div class="battle-header">
+            <div class="battle-enemy-info">
+              <span id="battle-enemy-badge" class="enemy-badge">守衛</span>
+              <h2 id="battle-enemy-name" class="battle-enemy-name">森綠史萊姆</h2>
+            </div>
+            <div class="battle-enemy-hp-wrap">
+              <div class="bar-track bar-lg">
+                <div id="battle-enemy-hp-fill" class="bar-fill bar-enemy"></div>
+              </div>
+              <span id="battle-enemy-hp-text" class="battle-hp-num">14 / 20</span>
+            </div>
+          </div>
+
+          <div id="battle-ambush-banner" class="battle-ambush-banner">
+            先手點數攻擊生效！
+          </div>
+
+          <div class="battle-stage">
+            <div id="battle-die-display" class="battle-die-display"></div>
+            <div id="battle-log" class="battle-log">點擊下方按鈕擲骰攻擊！</div>
+          </div>
+
+          <div class="battle-player-strip">
+            <div class="battle-player-hp">
+              <span class="stat-label">你的 HP</span>
+              <div class="bar-track">
+                <div id="battle-player-hp-fill" class="bar-fill bar-hp"></div>
+              </div>
+              <span id="battle-player-hp-text" class="stat-num">50/50</span>
+            </div>
+            <div id="battle-status-tags" class="battle-status-tags"></div>
+          </div>
+
+          <div class="battle-items-row">
+            <button id="battle-item-heal" class="item-chip" data-item="heal">
+              <span>🧪 藥水</span>
+              <strong id="bi-heal-cnt">1</strong>
+            </button>
+            <button id="battle-item-lucky6" class="item-chip" data-item="lucky6">
+              <span>🎲 必六</span>
+              <strong id="bi-lucky6-cnt">1</strong>
+            </button>
+            <button id="battle-item-shield" class="item-chip" data-item="shield">
+              <span>🛡 護盾</span>
+              <strong id="bi-shield-cnt">1</strong>
+            </button>
+          </div>
+
+          <button id="btn-battle-roll" class="btn btn-primary btn-lg btn-battle-roll">
+            擲骰攻擊
+          </button>
+        </div>
+      </section>
+
+      <!-- LEVEL SELECT MODAL -->
+      <section id="modal-levels" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="選擇關卡">
+        <div class="modal-card sheet-card">
+          <div class="sheet-header">
+            <h2>選擇關卡</h2>
+            <button id="btn-close-levels" class="close-btn" aria-label="關閉">✕</button>
+          </div>
+          <div id="level-list" class="level-list"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS MODAL -->
+      <section id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="遊戲設定">
+        <div class="modal-card sheet-card">
+          <div class="sheet-header">
+            <h2>遊戲設定</h2>
+            <button id="btn-close-settings" class="close-btn" aria-label="關閉">✕</button>
+          </div>
+          <div class="settings-body">
+            <label class="setting-row">
+              <span>背景音樂</span>
+              <input id="opt-bgm" type="range" min="0" max="1" step="0.05" value="0.45" />
+            </label>
+            <label class="setting-row">
+              <span>遊戲音效</span>
+              <input id="opt-sfx" type="range" min="0" max="1" step="0.05" value="0.75" />
+            </label>
+            <label class="setting-toggle">
+              <span>顯示觸控方向盤（含骰面預測）</span>
+              <input id="opt-dpad" type="checkbox" checked />
+            </label>
+            <label class="setting-toggle">
+              <span>iOS 觸覺震動回饋</span>
+              <input id="opt-haptics" type="checkbox" checked />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- BACKPACK MODAL -->
+      <section id="modal-backpack" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="道具背包">
+        <div class="modal-card sheet-card">
+          <div class="sheet-header">
+            <h2>冒險背包</h2>
+            <button id="btn-close-backpack" class="close-btn" aria-label="關閉">✕</button>
+          </div>
+          <div class="bag-list">
+            <div class="bag-row">
+              <div class="bag-info">
+                <strong>🧪 回復藥水 (<span id="bag-heal-cnt">1</span>)</strong>
+                <p>立即恢復 18 點生命值，探索與戰鬥中皆可使用。</p>
+              </div>
+              <button id="btn-bag-heal" class="btn btn-ivory btn-sm">使用</button>
+            </div>
+            <div class="bag-row">
+              <div class="bag-info">
+                <strong>🎲 幸運六面 (<span id="bag-lucky6-cnt">1</span>)</strong>
+                <p>戰鬥中使用，下一次攻擊必定擲出 6 點並觸發暴擊。</p>
+              </div>
+              <span class="bag-tag">戰鬥專用</span>
+            </div>
+            <div class="bag-row">
+              <div class="bag-info">
+                <strong>🛡 鐵壁護盾 (<span id="bag-shield-cnt">1</span>)</strong>
+                <p>戰鬥中使用，完全格擋接下來 2 回合敵人反擊。</p>
+              </div>
+              <span class="bag-tag">戰鬥專用</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAUSE MODAL -->
+      <section id="modal-pause" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="遊戲暫停">
+        <div class="modal-card compact-card">
+          <h2>遊戲暫停</h2>
+          <p id="pause-level-label" class="modal-sub">第 1 關 · 浮空翠綠島</p>
+          <div class="modal-stack">
+            <button id="btn-resume" class="btn btn-primary">繼續遊戲</button>
+            <button id="btn-restart" class="btn btn-ivory">重新挑戰本關</button>
+            <button id="btn-pause-settings" class="btn btn-ivory">音效與操作設定</button>
+            <button id="btn-pause-menu" class="btn btn-ghost">返回主選單</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VICTORY / GAME OVER MODAL -->
+      <section id="modal-result" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="結算畫面">
+        <div class="modal-card compact-card result-card">
+          <div id="result-stars" class="result-stars">★★★</div>
+          <h2 id="result-title">關卡完成！</h2>
+          <p id="result-subtitle" class="modal-sub">步數：28 步 · 寶箱：3/3</p>
+          <div class="modal-stack">
+            <button id="btn-result-next" class="btn btn-primary">前往下一關</button>
+            <button id="btn-result-retry" class="btn btn-ivory">再玩一次</button>
+            <button id="btn-result-menu" class="btn btn-ghost">返回主選單</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
