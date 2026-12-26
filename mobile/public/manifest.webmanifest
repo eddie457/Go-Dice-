@@ -1,0 +1,22 @@
+{
+  "name": "Go! Dice!",
+  "short_name": "Go! Dice!",
+  "description": "3D 翻滾骰子冒險解謎與回合戰鬥遊戲",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#5ab2f5",
+  "theme_color": "#5ab2f5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
