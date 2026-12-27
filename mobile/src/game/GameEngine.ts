@@ -90,6 +90,8 @@ export interface TrapHitEvent {
   tone: 'red' | 'orange' | 'purple';
 }
 
+const DEFAULT_CAM_YAW = Math.PI / 12; // 15-degree subtle isometric angle for clear swipe alignment
+
 export class GameEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -131,7 +133,7 @@ export class GameEngine {
 
   // Camera state
   private camTarget = new THREE.Vector3();
-  private camYaw = Math.PI * 0.25; // classic 45-degree isometric diorama angle
+  private camYaw = DEFAULT_CAM_YAW; // classic 45-degree isometric diorama angle
   private camPitch = 0.88;
   private camDistance = 18.5;
   private cameraPreset: 'iso' | 'top' = 'iso';
@@ -280,7 +282,7 @@ export class GameEngine {
   }
 
   resetCamera(): void {
-    this.camYaw = Math.PI * 0.25;
+    this.camYaw = DEFAULT_CAM_YAW;
     this.setCameraPreset(this.cameraPreset);
   }
 
@@ -353,7 +355,7 @@ export class GameEngine {
     this.syncDiceToGrid();
 
     this.camTarget.copy(this.diceGroup.position);
-    this.camYaw = Math.PI * 0.25;
+    this.camYaw = DEFAULT_CAM_YAW;
     this.setCameraPreset(this.cameraPreset);
 
     if (targetScreen === 'menu') {
