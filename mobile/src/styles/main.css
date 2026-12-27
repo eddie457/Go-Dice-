@@ -926,6 +926,7 @@ body {
 
 .b3d-scene {
   position: relative;
+  z-index: 1;
   width: 82px;
   height: 82px;
   perspective: 520px;
@@ -949,6 +950,7 @@ body {
   width: 82px;
   height: 82px;
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   will-change: transform;
 }
 
@@ -957,6 +959,7 @@ body {
   width: 82px;
   height: 82px;
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   will-change: transform;
 }
 
@@ -978,8 +981,20 @@ body {
 .b3d-f2 { transform: rotateX(90deg) translateZ(41px); }
 .b3d-f5 { transform: rotateX(-90deg) translateZ(41px); }
 
-.battle-die-display.is-crit .b3d-cube {
-  filter: drop-shadow(0 0 14px rgba(242, 169, 34, 0.75));
+/* Keep crit glow off .b3d-cube/.b3d-mover so CSS filter never flattens preserve-3d */
+.battle-die-display.is-crit::before {
+  content: '';
+  position: absolute;
+  width: 122px;
+  height: 122px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 169, 34, 0.52) 0%, rgba(242, 169, 34, 0) 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.battle-die-display.is-crit .b3d-f6 {
+  box-shadow: 0 0 18px rgba(242, 169, 34, 0.85), inset 0 0 10px rgba(242, 169, 34, 0.35);
 }
 
 .battle-log {

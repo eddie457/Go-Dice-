@@ -41,7 +41,7 @@ export class BattleDice3D {
         <div class="b3d-mover">
           <div class="b3d-cube">
             <div class="b3d-face b3d-f1">${renderDiceSvg(1)}</div>
-            <div class="b3d-face b3d-f6">${renderDiceSvg(6)}</div>
+            <div class="b3d-face b3d-f6">${renderDiceSvg(6, true)}</div>
             <div class="b3d-face b3d-f3">${renderDiceSvg(3)}</div>
             <div class="b3d-face b3d-f4">${renderDiceSvg(4)}</div>
             <div class="b3d-face b3d-f2">${renderDiceSvg(2)}</div>
