@@ -238,6 +238,102 @@ body {
   text-shadow: 0 1px 4px rgba(15, 28, 45, 0.55);
 }
 
+/* ==================== IMPACT VIGNETTE & DAMAGE CALLOUT ==================== */
+
+.hit-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.hit-vignette.flash-red {
+  background: radial-gradient(circle at center, rgba(217, 56, 46, 0) 42%, rgba(217, 56, 46, 0.56) 100%);
+  animation: vignetteFlash 0.52s ease-out forwards;
+}
+
+.hit-vignette.flash-orange {
+  background: radial-gradient(circle at center, rgba(245, 130, 22, 0) 42%, rgba(245, 130, 22, 0.54) 100%);
+  animation: vignetteFlash 0.52s ease-out forwards;
+}
+
+.hit-vignette.flash-purple {
+  background: radial-gradient(circle at center, rgba(147, 51, 234, 0) 42%, rgba(147, 51, 234, 0.56) 100%);
+  animation: vignetteFlash 0.58s ease-out forwards;
+}
+
+.damage-callout {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 38;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 20px;
+  border-radius: 18px;
+  background: rgba(24, 32, 46, 0.88);
+  color: #fffdf7;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  animation: calloutPop 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.damage-callout strong {
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+}
+
+.damage-callout span {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+.damage-callout.tone-red {
+  border-color: #ff6b5b;
+}
+
+.damage-callout.tone-red strong {
+  color: #ff8a7d;
+}
+
+.damage-callout.tone-orange {
+  border-color: #ffb347;
+}
+
+.damage-callout.tone-orange strong {
+  color: #ffd06b;
+}
+
+.damage-callout.tone-purple {
+  border-color: #c084fc;
+}
+
+.damage-callout.tone-purple strong {
+  color: #e9d5ff;
+}
+
+@keyframes vignetteFlash {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes calloutPop {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.75); }
+  16% { opacity: 1; transform: translate(-50%, -58%) scale(1.08); }
+  28% { opacity: 1; transform: translate(-50%, -52%) scale(1); }
+  75% { opacity: 1; transform: translate(-50%, -66%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -86%) scale(0.95); }
+}
+
 /* ==================== TOAST ==================== */
 
 .toast-banner {

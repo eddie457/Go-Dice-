@@ -49,8 +49,11 @@ export interface ChestDef {
   requirement: ChestRequirement;
 }
 
+export type TrapKind = 'spike' | 'flame' | 'spring' | 'curse';
+
 export interface TrapDef {
   id: string;
+  kind: TrapKind;
   x: number;
   y: number;
   z: number;

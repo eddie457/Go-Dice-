@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import './styles/main.css';
-import { GameEngine, type BattleRollResult } from './game/GameEngine';
+import { GameEngine, type BattleRollResult, type TrapHitEvent } from './game/GameEngine';
 import { LEVELS } from './game/levels';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/storage';
@@ -114,6 +114,27 @@ appVersionBadge.textContent = `v${__APP_VERSION__}`;
 settingsVersion.textContent = `Go! Dice! v${__APP_VERSION__}`;
 
 const battleDice3d = new BattleDice3D(battleDieDisplay);
+const hitVignette = $<HTMLDivElement>('hit-vignette');
+const damageCallout = $<HTMLDivElement>('damage-callout');
+let calloutTimer: number | null = null;
+
+function showTrapFeedback(ev: TrapHitEvent): void {
+  hitVignette.classList.remove('flash-red', 'flash-orange', 'flash-purple');
+  void hitVignette.offsetWidth;
+  hitVignette.classList.add(`flash-${ev.tone}`);
+
+  damageCallout.classList.remove('hidden', 'tone-red', 'tone-orange', 'tone-purple');
+  void damageCallout.offsetWidth;
+  damageCallout.innerHTML = `<strong>${ev.title}</strong><span>${ev.subtitle}</span>`;
+  damageCallout.classList.add(`tone-${ev.tone}`);
+
+  if (calloutTimer !== null) {
+    window.clearTimeout(calloutTimer);
+  }
+  calloutTimer = window.setTimeout(() => {
+    damageCallout.classList.add('hidden');
+  }, 1060);
+}
 
 function renderBattleResultAnimation(res: BattleRollResult): void {
   if (res.enemyDefeated) {
@@ -136,7 +157,8 @@ const engine = new GameEngine(
     latestHud = hud;
     renderHud(hud, prevBattleId);
   },
-  renderBattleResultAnimation
+  renderBattleResultAnimation,
+  showTrapFeedback
 );
 
 engine.applySettings(settings);

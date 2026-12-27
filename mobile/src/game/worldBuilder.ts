@@ -99,9 +99,12 @@ export interface BuiltChest {
 export interface BuiltTrap {
   def: TrapDef;
   group: THREE.Group;
-  blades: THREE.Group;
+  mechanism: THREE.Group;
+  secondary: THREE.Object3D | null;
   ringMat: THREE.MeshStandardMaterial;
   active: boolean;
+  warning: boolean;
+  triggerAnim: number;
 }
 
 export interface BuiltPortal {
@@ -583,12 +586,24 @@ function createChestMesh(def: ChestDef): BuiltChest {
 
 function createTrapMesh(def: TrapDef): BuiltTrap {
   const group = new THREE.Group();
+  const mechanism = new THREE.Group();
+  let secondary: THREE.Object3D | null = null;
+
+  const plateColor =
+    def.kind === 'flame'
+      ? 0x2b2427
+      : def.kind === 'spring'
+        ? 0x33475e
+        : def.kind === 'curse'
+          ? 0x2a2342
+          : 0x3b4252;
 
   const plate = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.76, 0.82, 0.1, 16),
-    new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.55, metalness: 0.45 })
+    new THREE.CylinderGeometry(0.78, 0.84, 0.12, 16),
+    new THREE.MeshStandardMaterial({ color: plateColor, roughness: 0.52, metalness: 0.45 })
   );
-  plate.position.y = 0.05;
+  plate.position.y = 0.06;
+  plate.receiveShadow = true;
   group.add(plate);
 
   const ringMat = new THREE.MeshStandardMaterial({
@@ -597,38 +612,192 @@ function createTrapMesh(def: TrapDef): BuiltTrap {
     emissiveIntensity: 0.9,
     roughness: 0.3,
   });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.06, 8, 20), ringMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.07, 8, 22), ringMat);
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.11;
+  ring.position.y = 0.13;
   group.add(ring);
 
-  const blades = new THREE.Group();
-  const spikeMat = new THREE.MeshStandardMaterial({
-    color: 0xd9e1ec,
-    roughness: 0.25,
-    metalness: 0.8,
-  });
-  const offsets: Array<[number, number]> = [
-    [0, 0],
-    [0.36, 0.36],
-    [-0.36, 0.36],
-    [0.36, -0.36],
-    [-0.36, -0.36],
-  ];
-  for (const [ox, oz] of offsets) {
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.56, 5), spikeMat);
-    spike.position.set(ox, 0.28, oz);
-    spike.castShadow = true;
-    blades.add(spike);
+  if (def.kind === 'spike') {
+    const spikeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.22,
+      metalness: 0.85,
+    });
+    const tipMat = new THREE.MeshStandardMaterial({
+      color: 0xd9382e,
+      emissive: 0x7a120c,
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.5,
+    });
+    const offsets: Array<[number, number, number]> = [
+      [0, 0, 1.25],
+      [0.37, 0.37, 1.0],
+      [-0.37, 0.37, 1.0],
+      [0.37, -0.37, 1.0],
+      [-0.37, -0.37, 1.0],
+    ];
+    for (const [ox, oz, sc] of offsets) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14 * sc, 0.62 * sc, 5), spikeMat);
+      spike.position.set(ox, 0.31 * sc, oz);
+      spike.castShadow = true;
+      mechanism.add(spike);
+
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06 * sc, 0.2 * sc, 5), tipMat);
+      tip.position.set(ox, 0.56 * sc, oz);
+      mechanism.add(tip);
+    }
+    group.add(mechanism);
+  } else if (def.kind === 'flame') {
+    // Glowing molten nozzle center
+    const coreDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.48, 0.08, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0xff7b29,
+        emissive: 0xff4500,
+        emissiveIntensity: 1.3,
+        roughness: 0.35,
+      })
+    );
+    coreDisc.position.y = 0.12;
+    group.add(coreDisc);
+
+    // Layered roaring 3D flame pillar (outer orange + inner bright yellow + ember cubes)
+    const outerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.54, 1.55, 7),
+      new THREE.MeshStandardMaterial({
+        color: 0xff6a1a,
+        emissive: 0xff4500,
+        emissiveIntensity: 1.5,
+        transparent: true,
+        opacity: 0.88,
+        flatShading: true,
+      })
+    );
+    outerFlame.position.y = 0.85;
+    mechanism.add(outerFlame);
+
+    const innerFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 1.18, 6),
+      new THREE.MeshStandardMaterial({
+        color: 0xffe46b,
+        emissive: 0xffaa00,
+        emissiveIntensity: 2.0,
+        flatShading: true,
+      })
+    );
+    innerFlame.position.y = 0.68;
+    mechanism.add(innerFlame);
+
+    const embers = new THREE.Group();
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xffd15c });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const e = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), emberMat);
+      e.position.set(Math.cos(a) * 0.44, 0.55 + (i % 2) * 0.45, Math.sin(a) * 0.44);
+      embers.add(e);
+    }
+    mechanism.add(embers);
+    secondary = embers;
+    group.add(mechanism);
+  } else if (def.kind === 'spring') {
+    // Coiled metallic spring underneath launch bumper
+    const coilGroup = new THREE.Group();
+    const coilMat = new THREE.MeshStandardMaterial({
+      color: 0xd9e1ec,
+      roughness: 0.25,
+      metalness: 0.82,
+    });
+    for (let i = 0; i < 3; i++) {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.06, 8, 18), coilMat);
+      coil.rotation.x = Math.PI / 2;
+      coil.position.y = 0.14 + i * 0.14;
+      coilGroup.add(coil);
+    }
+    group.add(coilGroup);
+    secondary = coilGroup;
+
+    // Launch bumper pad with bold amber-coral cap
+    const bumper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.58, 0.62, 0.18, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.3,
+        roughness: 0.35,
+      })
+    );
+    bumper.position.y = 0.22;
+    bumper.castShadow = true;
+    mechanism.add(bumper);
+
+    const star = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.22, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff7e6,
+        emissive: 0xffd359,
+        emissiveIntensity: 0.6,
+        roughness: 0.2,
+      })
+    );
+    star.scale.set(1.2, 0.4, 1.2);
+    star.position.y = 0.35;
+    mechanism.add(star);
+    group.add(mechanism);
+  } else {
+    // CURSE: Arcane violet flip-to-1 rune trap
+    const runeRings = new THREE.Group();
+    const innerRune = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46, 0.055, 8, 6),
+      new THREE.MeshStandardMaterial({
+        color: 0xc084fc,
+        emissive: 0x9333ea,
+        emissiveIntensity: 1.4,
+        roughness: 0.25,
+      })
+    );
+    innerRune.rotation.x = Math.PI / 2;
+    innerRune.position.y = 0.16;
+    runeRings.add(innerRune);
+    group.add(runeRings);
+    secondary = runeRings;
+
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.56, 1.45, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xa855f7,
+        transparent: true,
+        opacity: 0.36,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    beam.position.y = 0.8;
+    mechanism.add(beam);
+
+    const curseOrb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.26, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xf0abfc,
+        emissive: 0xa855f7,
+        emissiveIntensity: 1.6,
+        roughness: 0.15,
+      })
+    );
+    curseOrb.position.y = 0.9;
+    mechanism.add(curseOrb);
+    group.add(mechanism);
   }
-  group.add(blades);
 
   return {
     def,
     group,
-    blades,
+    mechanism,
+    secondary,
     ringMat,
-    active: true,
+    active: false,
+    warning: false,
+    triggerAnim: 0,
   };
 }
 

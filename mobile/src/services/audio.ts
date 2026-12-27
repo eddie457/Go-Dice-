@@ -160,6 +160,53 @@ class AudioService {
     this.tone(110, 0.2, 'square', 0.18, 0.07);
   }
 
+  playTrapSpike(): void {
+    this.tone(720, 0.06, 'sawtooth', 0.24, 0);
+    this.tone(160, 0.22, 'sawtooth', 0.3, 0.03);
+    this.tone(95, 0.2, 'square', 0.22, 0.08);
+  }
+
+  playTrapFlame(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Roaring low-mid fire burst + crackle
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.34);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.34, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.38);
+    this.tone(520, 0.09, 'triangle', 0.16, 0.04);
+    this.tone(360, 0.12, 'sawtooth', 0.16, 0.1);
+  }
+
+  playTrapSpring(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Classic ascending spring "BOING!"
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.32);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.36, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.37);
+  }
+
+  playTrapCurse(): void {
+    this.arpeggio([587.33, 466.16, 369.99, 261.63], 0.065, 'triangle', 0.24);
+  }
+
   playHeal(): void {
     this.arpeggio([440, 554.37, 659.25, 880], 0.06, 'sine', 0.22);
   }

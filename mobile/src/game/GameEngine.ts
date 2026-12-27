@@ -8,6 +8,7 @@ import type {
   ItemType,
   LevelDef,
   SaveData,
+  TrapKind,
   TutorialStatus,
 } from '../types';
 import { audio } from '../services/audio';
@@ -23,6 +24,7 @@ import {
   tileKey,
   type BuiltMonster,
   type BuiltPlatform,
+  type BuiltTrap,
   type BuiltWorld,
 } from './worldBuilder';
 
@@ -52,6 +54,18 @@ interface BumpAnim {
   duration: number;
 }
 
+interface RecoilAnim {
+  mode: 'hop' | 'knockback' | 'curseFlip';
+  startPos: THREE.Vector3;
+  endPos: THREE.Vector3;
+  targetGrid: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  endQuat: THREE.Quaternion;
+  peakHeight: number;
+  elapsed: number;
+  duration: number;
+}
+
 interface Particle {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
@@ -69,6 +83,13 @@ export interface BattleRollResult {
   playerDefeated: boolean;
 }
 
+export interface TrapHitEvent {
+  kind: TrapKind;
+  title: string;
+  subtitle: string;
+  tone: 'red' | 'orange' | 'purple';
+}
+
 export class GameEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -80,6 +101,7 @@ export class GameEngine {
   private world: BuiltWorld | null = null;
   private diceGroup: THREE.Group;
   private diceMesh: THREE.Mesh;
+  private diceMaterials: THREE.MeshStandardMaterial[];
   private diceShadow: THREE.Mesh;
 
   private currentLevel: LevelDef = LEVELS[0];
@@ -91,8 +113,11 @@ export class GameEngine {
   private ridingPlatform: BuiltPlatform | null = null;
   private rollAnim: RollAnim | null = null;
   private bumpAnim: BumpAnim | null = null;
+  private recoilAnim: RecoilAnim | null = null;
   private bufferedDir: [number, number] | null = null;
   private squashTimer = 0;
+  private hurtFlashTimer = 0;
+  private hurtFlashColor = new THREE.Color(0xff3b2f);
 
   private hp = MAX_HP;
   private lives = MAX_LIVES;
@@ -110,6 +135,8 @@ export class GameEngine {
   private camPitch = 0.88;
   private camDistance = 18.5;
   private cameraPreset: 'iso' | 'top' = 'iso';
+  private camShakeTimer = 0;
+  private camShakeIntensity = 0;
 
   // Particles & polish
   private particles: Particle[] = [];
@@ -126,15 +153,18 @@ export class GameEngine {
   public saveData: SaveData = loadSaveData();
   private onHudChange: (snapshot: HudSnapshot) => void;
   private onBattleEvent?: (res: BattleRollResult) => void;
+  private onTrapHit?: (ev: TrapHitEvent) => void;
 
   constructor(
     container: HTMLElement,
     onHudChange: (snapshot: HudSnapshot) => void,
-    onBattleEvent?: (res: BattleRollResult) => void
+    onBattleEvent?: (res: BattleRollResult) => void,
+    onTrapHit?: (ev: TrapHitEvent) => void
   ) {
     this.container = container;
     this.onHudChange = onHudChange;
     this.onBattleEvent = onBattleEvent;
+    this.onTrapHit = onTrapHit;
 
     // Renderer tuned for crisp iOS Retina performance
     this.renderer = new THREE.WebGLRenderer({
@@ -181,8 +211,8 @@ export class GameEngine {
     // Hero Dice Mesh
     this.diceGroup = new THREE.Group();
     const diceGeo = new THREE.BoxGeometry(DICE_SIZE, DICE_SIZE, DICE_SIZE);
-    const diceMats = createDiceMaterials();
-    this.diceMesh = new THREE.Mesh(diceGeo, diceMats);
+    this.diceMaterials = createDiceMaterials();
+    this.diceMesh = new THREE.Mesh(diceGeo, this.diceMaterials);
     this.diceMesh.castShadow = true;
     this.diceMesh.receiveShadow = true;
     this.diceGroup.add(this.diceMesh);
@@ -288,7 +318,10 @@ export class GameEngine {
     this.ridingPlatform = null;
     this.rollAnim = null;
     this.bumpAnim = null;
+    this.recoilAnim = null;
     this.bufferedDir = null;
+    this.hurtFlashTimer = 0;
+    this.camShakeTimer = 0;
     this.activeBattle = null;
     this.activeMonsterRef = null;
     this.hp = MAX_HP;
@@ -452,7 +485,7 @@ export class GameEngine {
       this.bufferedDir = [dx, dz];
       return;
     }
-    if (this.bumpAnim) return;
+    if (this.bumpAnim || this.recoilAnim) return;
 
     const baseGrid = this.ridingPlatform
       ? new THREE.Vector3(
@@ -1287,43 +1320,128 @@ export class GameEngine {
       }
     }
 
-    // 6. Rhythmic traps
+    // 6. Rhythmic 3-phase traps (Safe -> Warning Telegraph -> Active Hazard)
     if (this.trapCooldown > 0) {
       this.trapCooldown = Math.max(0, this.trapCooldown - dt);
     }
     for (const trap of this.world.traps) {
-      const cycle = (this.time + (trap.def.phase ?? 0)) % trap.def.period;
-      const active = cycle < trap.def.period * 0.48;
+      const cycle = ((this.time + (trap.def.phase ?? 0)) % trap.def.period) / trap.def.period;
+      const warning = cycle >= 0.42 && cycle < 0.58;
+      const active = cycle >= 0.58;
+      trap.warning = warning;
       trap.active = active;
-      const targetY = active ? 0 : -0.46;
-      trap.blades.position.y += (targetY - trap.blades.position.y) * Math.min(1, dt * 14);
-      if (active) {
-        trap.blades.rotation.y += dt * 4.5;
-      }
-      trap.ringMat.emissiveIntensity = active ? 1.15 : 0.15;
 
-      // Damage player if standing on active trap
+      if (trap.triggerAnim > 0) {
+        trap.triggerAnim = Math.max(0, trap.triggerAnim - dt * 2.4);
+      }
+      const trig = trap.triggerAnim;
+
+      if (trap.def.kind === 'spike') {
+        const targetY = active ? 0.08 + trig * 0.28 : warning ? -0.26 : -0.58;
+        trap.mechanism.position.y += (targetY - trap.mechanism.position.y) * Math.min(1, dt * 18);
+        if (warning) {
+          trap.mechanism.position.x = Math.sin(this.time * 55) * 0.05;
+          trap.ringMat.color.setHex(0xfbbf24);
+          trap.ringMat.emissive.setHex(0xf59e0b);
+          trap.ringMat.emissiveIntensity = 0.9 + Math.sin(this.time * 24) * 0.35;
+        } else if (active) {
+          trap.mechanism.position.x = 0;
+          trap.mechanism.rotation.y += dt * (5.2 + trig * 10);
+          trap.ringMat.color.setHex(0xff4c3b);
+          trap.ringMat.emissive.setHex(0xd9261c);
+          trap.ringMat.emissiveIntensity = 1.35 + trig * 0.9;
+        } else {
+          trap.mechanism.position.x = 0;
+          trap.ringMat.color.setHex(0x64748b);
+          trap.ringMat.emissive.setHex(0x1e293b);
+          trap.ringMat.emissiveIntensity = 0.2;
+        }
+      } else if (trap.def.kind === 'flame') {
+        const flicker = 0.9 + Math.sin(this.time * 28 + trap.def.x) * 0.16;
+        const targetScale = active ? (1.05 + trig * 0.45) * flicker : warning ? 0.28 * flicker : 0.01;
+        trap.mechanism.scale.y += (targetScale - trap.mechanism.scale.y) * Math.min(1, dt * 16);
+        const xz = active ? 1.0 + Math.sin(this.time * 22) * 0.08 + trig * 0.25 : warning ? 0.55 : 0.01;
+        trap.mechanism.scale.x = xz;
+        trap.mechanism.scale.z = xz;
+        trap.mechanism.visible = trap.mechanism.scale.y > 0.04;
+        if (trap.secondary) {
+          trap.secondary.rotation.y += dt * (active ? 6.5 : 2.2);
+        }
+        if (warning) {
+          trap.ringMat.color.setHex(0xfbbf24);
+          trap.ringMat.emissive.setHex(0xf97316);
+          trap.ringMat.emissiveIntensity = 1.1 + Math.sin(this.time * 26) * 0.4;
+        } else if (active) {
+          trap.ringMat.color.setHex(0xff7b29);
+          trap.ringMat.emissive.setHex(0xff3d00);
+          trap.ringMat.emissiveIntensity = 1.6 + trig * 0.9;
+        } else {
+          trap.ringMat.color.setHex(0x57534e);
+          trap.ringMat.emissive.setHex(0x431407);
+          trap.ringMat.emissiveIntensity = 0.25;
+        }
+      } else if (trap.def.kind === 'spring') {
+        const bounceBoost = trig > 0 ? Math.sin(trig * Math.PI * 3) * trig * 0.9 : 0;
+        const targetY = (active ? 0.24 : warning ? 0.1 : 0.0) + Math.max(0, bounceBoost);
+        trap.mechanism.position.y += (targetY - trap.mechanism.position.y) * Math.min(1, dt * 20);
+        if (trap.secondary) {
+          const coilStretch = 0.5 + trap.mechanism.position.y * 2.2;
+          trap.secondary.scale.set(1, Math.max(0.45, coilStretch), 1);
+        }
+        if (warning) {
+          trap.mechanism.position.x = Math.sin(this.time * 52) * 0.06;
+          trap.ringMat.color.setHex(0xfde047);
+          trap.ringMat.emissive.setHex(0xf59e0b);
+          trap.ringMat.emissiveIntensity = 1.0 + Math.sin(this.time * 24) * 0.35;
+        } else if (active) {
+          trap.mechanism.position.x = 0;
+          trap.mechanism.rotation.y += dt * 1.8;
+          trap.ringMat.color.setHex(0xff9f1c);
+          trap.ringMat.emissive.setHex(0xea580c);
+          trap.ringMat.emissiveIntensity = 1.35 + trig * 0.9;
+        } else {
+          trap.mechanism.position.x = 0;
+          trap.ringMat.color.setHex(0x64748b);
+          trap.ringMat.emissive.setHex(0x1e293b);
+          trap.ringMat.emissiveIntensity = 0.2;
+        }
+      } else {
+        // Curse rune trap
+        const targetScale = active ? 1.05 + trig * 0.4 : warning ? 0.38 : 0.01;
+        trap.mechanism.scale.y += (targetScale - trap.mechanism.scale.y) * Math.min(1, dt * 14);
+        trap.mechanism.visible = trap.mechanism.scale.y > 0.04;
+        trap.mechanism.rotation.y += dt * (active ? 3.8 : 1.5);
+        if (trap.secondary) {
+          trap.secondary.rotation.y -= dt * (active ? 4.2 : warning ? 2.8 : 0.6);
+        }
+        if (warning) {
+          trap.ringMat.color.setHex(0xe879f9);
+          trap.ringMat.emissive.setHex(0xc026d3);
+          trap.ringMat.emissiveIntensity = 1.0 + Math.sin(this.time * 22) * 0.35;
+        } else if (active) {
+          trap.ringMat.color.setHex(0xc084fc);
+          trap.ringMat.emissive.setHex(0x9333ea);
+          trap.ringMat.emissiveIntensity = 1.55 + trig * 0.9;
+        } else {
+          trap.ringMat.color.setHex(0x5b4b7a);
+          trap.ringMat.emissive.setHex(0x2e1065);
+          trap.ringMat.emissiveIntensity = 0.25;
+        }
+      }
+
+      // Trigger trap when standing on active tile
       if (
         active &&
         this.screen === 'playing' &&
         !this.activeBattle &&
         !this.rollAnim &&
+        !this.recoilAnim &&
         this.trapCooldown <= 0 &&
         Math.round(this.gridPos.x) === trap.def.x &&
         Math.round(this.gridPos.z) === trap.def.z &&
         Math.abs(this.gridPos.y - trap.def.y) < 0.5
       ) {
-        this.trapCooldown = 1.6;
-        this.hp = Math.max(0, this.hp - trap.def.damage);
-        audio.playHurt();
-        void haptics.heavy();
-        this.spawnBurst(this.diceGroup.position, 0xff4c3b, 14);
-        this.showToast(`踩中機關陷阱！HP -${trap.def.damage}`);
-        if (this.hp <= 0) {
-          this.handlePlayerDeath();
-        } else {
-          this.emitHud();
-        }
+        this.triggerTrapHit(trap);
       }
     }
 
@@ -1344,8 +1462,171 @@ export class GameEngine {
     }
   }
 
+  private triggerTrapHit(trap: BuiltTrap): void {
+    trap.triggerAnim = 1.0;
+    this.trapCooldown = 1.55;
+    this.bufferedDir = null;
+    this.hp = Math.max(0, this.hp - trap.def.damage);
+    this.camShakeTimer = 0.34;
+    this.camShakeIntensity = trap.def.kind === 'flame' ? 0.58 : 0.44;
+    void haptics.heavy();
+
+    const curPos = this.diceGroup.position.clone();
+    const curQuat = this.diceMesh.quaternion.clone();
+
+    if (trap.def.kind === 'spike') {
+      audio.playTrapSpike();
+      this.hurtFlashTimer = 0.48;
+      this.hurtFlashColor.setHex(0xff3b2f);
+      this.spawnBurst(curPos, 0xff4c3b, 20);
+      this.recoilAnim = {
+        mode: 'hop',
+        startPos: curPos,
+        endPos: curPos.clone(),
+        targetGrid: this.gridPos.clone(),
+        startQuat: curQuat,
+        endQuat: curQuat.clone(),
+        peakHeight: 1.75,
+        elapsed: 0,
+        duration: 0.38,
+      };
+      this.onTrapHit?.({
+        kind: 'spike',
+        title: `💥 地刺 -${trap.def.damage} HP`,
+        subtitle: '注意橘黃預告閃光再前進！',
+        tone: 'red',
+      });
+    } else if (trap.def.kind === 'flame') {
+      audio.playTrapFlame();
+      this.hurtFlashTimer = 0.52;
+      this.hurtFlashColor.setHex(0xff6a1a);
+      this.spawnBurst(curPos, 0xff8c1a, 26);
+      this.recoilAnim = {
+        mode: 'hop',
+        startPos: curPos,
+        endPos: curPos.clone(),
+        targetGrid: this.gridPos.clone(),
+        startQuat: curQuat,
+        endQuat: curQuat.clone(),
+        peakHeight: 2.0,
+        elapsed: 0,
+        duration: 0.42,
+      };
+      this.onTrapHit?.({
+        kind: 'flame',
+        title: `🔥 烈焰 -${trap.def.damage} HP`,
+        subtitle: '等火柱熄滅後再通過！',
+        tone: 'orange',
+      });
+    } else if (trap.def.kind === 'spring') {
+      audio.playTrapSpring();
+      this.hurtFlashTimer = 0.42;
+      this.hurtFlashColor.setHex(0xf59e0b);
+      this.spawnBurst(curPos, 0xffc845, 20);
+      const safeBack = this.preBattleGrid.clone();
+      const destPos = new THREE.Vector3(
+        safeBack.x * TILE_SIZE,
+        safeBack.y * TILE_SIZE + DICE_HALF,
+        safeBack.z * TILE_SIZE
+      );
+      this.recoilAnim = {
+        mode: 'knockback',
+        startPos: curPos,
+        endPos: destPos,
+        targetGrid: safeBack,
+        startQuat: curQuat,
+        endQuat: curQuat.clone(),
+        peakHeight: 2.8,
+        elapsed: 0,
+        duration: 0.46,
+      };
+      this.onTrapHit?.({
+        kind: 'spring',
+        title: `🌀 彈簧彈飛 -${trap.def.damage} HP`,
+        subtitle: '被彈回上一格了！',
+        tone: 'orange',
+      });
+    } else {
+      // Curse trap: flips die in mid-air so top face becomes 1!
+      audio.playTrapCurse();
+      this.hurtFlashTimer = 0.56;
+      this.hurtFlashColor.setHex(0xa855f7);
+      this.spawnBurst(curPos, 0xc084fc, 24);
+      const cursedQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
+      this.faces = {
+        top: 1,
+        bottom: 6,
+        north: 5,
+        south: 2,
+        east: 3,
+        west: 4,
+      };
+      this.recoilAnim = {
+        mode: 'curseFlip',
+        startPos: curPos,
+        endPos: curPos.clone(),
+        targetGrid: this.gridPos.clone(),
+        startQuat: curQuat,
+        endQuat: cursedQuat,
+        peakHeight: 2.35,
+        elapsed: 0,
+        duration: 0.48,
+      };
+      this.onTrapHit?.({
+        kind: 'curse',
+        title: `☠️ 厄運陣 -${trap.def.damage} HP`,
+        subtitle: '骰子頂面被強制翻轉為 1 點！',
+        tone: 'purple',
+      });
+    }
+
+    if (this.hp <= 0) {
+      this.recoilAnim = null;
+      this.handlePlayerDeath();
+    } else {
+      this.emitHud();
+    }
+  }
+
   private updateDice(dt: number): void {
-    if (this.rollAnim) {
+    if (this.recoilAnim) {
+      const r = this.recoilAnim;
+      r.elapsed += dt;
+      const t = Math.min(1, r.elapsed / r.duration);
+      const px = THREE.MathUtils.lerp(r.startPos.x, r.endPos.x, t);
+      const pz = THREE.MathUtils.lerp(r.startPos.z, r.endPos.z, t);
+      const baseY = THREE.MathUtils.lerp(r.startPos.y, r.endPos.y, t);
+      const arc = 4 * t * (1 - t) * r.peakHeight;
+      this.diceGroup.position.set(px, baseY + arc, pz);
+
+      if (r.mode === 'curseFlip') {
+        const spin = new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(0, 1, 0),
+          Math.sin(t * Math.PI) * Math.PI * 1.5
+        );
+        this.diceMesh.quaternion.slerpQuaternions(r.startQuat, r.endQuat, t).premultiply(spin);
+      } else if (r.mode === 'knockback') {
+        const spin = new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(1, 0.5, 0).normalize(),
+          t * Math.PI * 2
+        );
+        this.diceMesh.quaternion.copy(r.startQuat).premultiply(spin);
+      } else {
+        const tilt = Math.sin(t * Math.PI * 3) * (1 - t) * 0.35;
+        const wobble = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
+        this.diceMesh.quaternion.copy(r.startQuat).premultiply(wobble);
+      }
+
+      if (t >= 1) {
+        this.gridPos.copy(r.targetGrid);
+        this.diceMesh.quaternion.copy(r.endQuat);
+        this.syncDiceToGrid();
+        this.recoilAnim = null;
+        this.squashTimer = 0.16;
+        audio.playDiceBounce(0.7);
+        this.emitHud();
+      }
+    } else if (this.rollAnim) {
       const a = this.rollAnim;
       a.elapsed += dt;
       const t = Math.min(1, a.elapsed / a.duration);
@@ -1392,6 +1673,20 @@ export class GameEngine {
       );
     }
 
+    // Hurt emissive flash on hero dice materials
+    if (this.hurtFlashTimer > 0) {
+      this.hurtFlashTimer = Math.max(0, this.hurtFlashTimer - dt);
+      const pulse = Math.abs(Math.sin(this.hurtFlashTimer * 28)) * 0.72;
+      for (const m of this.diceMaterials) {
+        m.emissive.copy(this.hurtFlashColor);
+        m.emissiveIntensity = pulse;
+      }
+    } else {
+      for (const m of this.diceMaterials) {
+        m.emissiveIntensity = 0;
+      }
+    }
+
     // Subtle squash-and-stretch on landing
     if (this.squashTimer > 0) {
       this.squashTimer = Math.max(0, this.squashTimer - dt);
@@ -1405,7 +1700,7 @@ export class GameEngine {
     const groundY = (this.ridingPlatform ? this.ridingPlatform.currentGrid.y : this.gridPos.y) * TILE_SIZE;
     this.diceShadow.position.set(this.diceGroup.position.x, groundY + 0.03, this.diceGroup.position.z);
     const heightAbove = Math.max(0, this.diceGroup.position.y - DICE_HALF - groundY);
-    const shadowScale = Math.max(0.65, 1 - heightAbove * 0.35);
+    const shadowScale = Math.max(0.45, 1 - heightAbove * 0.22);
     this.diceShadow.scale.setScalar(shadowScale);
   }
 
@@ -1448,12 +1743,21 @@ export class GameEngine {
     const horiz = Math.cos(this.camPitch) * this.camDistance;
     const vert = Math.sin(this.camPitch) * this.camDistance;
 
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.camShakeTimer > 0) {
+      this.camShakeTimer = Math.max(0, this.camShakeTimer - dt);
+      const amp = this.camShakeIntensity * (this.camShakeTimer / 0.34);
+      shakeX = (Math.random() * 2 - 1) * amp;
+      shakeY = (Math.random() * 2 - 1) * amp;
+    }
+
     this.camera.position.set(
-      this.camTarget.x + Math.sin(this.camYaw) * horiz,
-      this.camTarget.y + vert,
+      this.camTarget.x + Math.sin(this.camYaw) * horiz + shakeX,
+      this.camTarget.y + vert + shakeY,
       this.camTarget.z + Math.cos(this.camYaw) * horiz
     );
-    this.camera.lookAt(this.camTarget);
+    this.camera.lookAt(this.camTarget.x + shakeX * 0.35, this.camTarget.y + shakeY * 0.35, this.camTarget.z);
 
     // Keep shadow frustum centered near hero die
     this.sunLight.position.set(this.camTarget.x + 16, this.camTarget.y + 28, this.camTarget.z + 14);

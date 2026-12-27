@@ -68,7 +68,8 @@ export const LEVELS: LevelDef[] = [
       { id: 'l1-c2', x: 1, y: 0, z: -9, item: 'lucky6', requirement: { op: '==', value: 6 } },
     ],
     traps: [
-      { id: 'l1-t1', x: 4, y: 0, z: 0, damage: 6, period: 3.4, phase: 0 },
+      { id: 'l1-t1', kind: 'spike', x: 4, y: 0, z: 0, damage: 6, period: 3.6, phase: 0 },
+      { id: 'l1-t2', kind: 'spring', x: -4, y: 0, z: 0, damage: 3, period: 3.8, phase: 1.4 },
     ],
     props: [
       { kind: 'tree', x: -2, y: 0, z: -2, scale: 1.05 },
@@ -114,8 +115,9 @@ export const LEVELS: LevelDef[] = [
       { id: 'l2-c2', x: 8, y: 0, z: -1, item: 'shield', requirement: { op: '==', value: 5 } },
     ],
     traps: [
-      { id: 'l2-t1', x: 6, y: 0, z: 1, damage: 7, period: 3.0, phase: 0.4 },
-      { id: 'l2-t2', x: -6, y: 0, z: -1, damage: 7, period: 3.0, phase: 1.5 },
+      { id: 'l2-t1', kind: 'flame', x: 6, y: 0, z: 1, damage: 8, period: 3.4, phase: 0.4 },
+      { id: 'l2-t2', kind: 'spike', x: -6, y: 0, z: -1, damage: 7, period: 3.2, phase: 1.5 },
+      { id: 'l2-t3', kind: 'curse', x: 1, y: 0, z: -7, damage: 2, period: 4.0, phase: 0.2 },
     ],
     props: [
       { kind: 'lantern', x: -1, y: 0, z: -1, scale: 1.0 },
@@ -178,8 +180,9 @@ export const LEVELS: LevelDef[] = [
       { id: 'l3-c2', x: -2, y: 3, z: -1, item: 'shield', requirement: { op: '==', value: 6 } },
     ],
     traps: [
-      { id: 'l3-t1', x: -3, y: 0, z: 4, damage: 8, period: 3.2, phase: 0 },
-      { id: 'l3-t2', x: 3, y: 0, z: 4, damage: 8, period: 3.2, phase: 1.6 },
+      { id: 'l3-t1', kind: 'flame', x: -3, y: 0, z: 4, damage: 8, period: 3.4, phase: 0 },
+      { id: 'l3-t2', kind: 'spike', x: 3, y: 0, z: 4, damage: 8, period: 3.2, phase: 1.6 },
+      { id: 'l3-t3', kind: 'curse', x: 1, y: 3, z: -1, damage: 2, period: 3.8, phase: 0.6 },
     ],
     props: [
       { kind: 'pillar', x: -2, y: 0, z: 2, scale: 1.1 },
