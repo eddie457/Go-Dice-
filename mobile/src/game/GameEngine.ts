@@ -11,7 +11,7 @@ import type {
   TrapKind,
   TutorialStatus,
 } from '../types';
-import { audio } from '../services/audio';
+import { audio, type BgmTrack } from '../services/audio';
 import { haptics } from '../services/haptics';
 import { loadSaveData, persistSaveData } from '../services/storage';
 import { createInitialDiceFaces, rollDiceFaces } from './diceMath';
@@ -359,7 +359,7 @@ export class GameEngine {
     if (targetScreen === 'menu') {
       audio.playBgm('menu');
     } else {
-      audio.playBgm('game');
+      audio.playBgm(this.resolveStageBgm(def));
       if (def.isTutorial) {
         this.showToast('歡迎來到新手教學島！可隨時點上方跳過');
       } else if (carryOver) {
@@ -374,6 +374,13 @@ export class GameEngine {
     }
 
     this.emitHud();
+  }
+
+  private resolveStageBgm(def: LevelDef): BgmTrack {
+    if (def.monsters.some((m) => m.kind === 'boss')) return 'boss';
+    if (def.world === 2) return 'sky';
+    if (def.world === 3) return 'dungeon';
+    return 'island';
   }
 
   startGame(levelId?: number): void {
@@ -684,12 +691,15 @@ export class GameEngine {
       if (this.activeBattle.shieldTurns > 0) {
         this.activeBattle.shieldTurns--;
         shieldBlocked = true;
+        audio.playShieldBlock();
       } else {
         enemyCounterDamage = this.activeBattle.enemyDamage;
         this.hp = Math.max(0, this.hp - enemyCounterDamage);
         if (this.hp <= 0) {
           playerDefeated = true;
           this.handlePlayerDeath();
+        } else {
+          audio.playHurt();
         }
       }
       if (this.activeBattle) {
@@ -744,7 +754,7 @@ export class GameEngine {
       }
       this.inventory.lucky6--;
       this.activeBattle.lucky6Armed = true;
-      audio.playChestOpen();
+      audio.playLucky6Arm();
       void haptics.medium();
       this.showToast('幸運六面已啟動：下一次攻擊必出 6 暴擊！');
       this.emitHud();
@@ -758,7 +768,7 @@ export class GameEngine {
       }
       this.inventory.shield--;
       this.activeBattle.shieldTurns += 2;
-      audio.playHeal();
+      audio.playShieldArm();
       void haptics.medium();
       this.showToast('鐵壁護盾啟動：免疫接下來 2 回合敵人反擊！');
       this.emitHud();
@@ -823,7 +833,7 @@ export class GameEngine {
           req.op === '==' ? this.faces.top === req.value : this.faces.top >= req.value;
         if (!ok) {
           chest.shakeTimer = 0.36;
-          audio.playClick();
+          audio.playChestLocked();
           void haptics.medium();
           const condText = req.op === '==' ? `= ${req.value}` : `≥ ${req.value}`;
           this.showToast(`寶箱鎖定中！需要頂面 ${condText}（目前為 ${this.faces.top}）`);
@@ -856,6 +866,7 @@ export class GameEngine {
         if (mons.sealed) {
           this.gridPos.copy(this.preBattleGrid);
           this.syncDiceToGrid();
+          audio.playChestLocked();
           void haptics.medium();
           const rem = this.getRemainingGuardiansCount();
           this.showToast(`魔王結界尚未解除！請先擊敗下層守衛（剩餘 ${rem} 隻）`);
@@ -888,7 +899,7 @@ export class GameEngine {
     mons.hp = Math.max(0, mons.hp - openingDamage);
     mons.hitFlash = 0.3;
 
-    audio.playBattleStart();
+    audio.playBattleStart(mons.def.kind === 'boss');
     void haptics.medium();
 
     if (mons.hp <= 0) {
@@ -926,6 +937,7 @@ export class GameEngine {
     if (!mons || !this.world) return;
     mons.defeated = true;
     mons.group.visible = false;
+    audio.playEnemyDefeat();
     this.spawnBurst(mons.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xff7b47, 22);
 
     this.activeBattle = null;
@@ -972,7 +984,7 @@ export class GameEngine {
           : '全部守衛已擊倒！金色傳送門已開啟！'
       );
     } else if (justUnsealed) {
-      audio.playPortalUnlock();
+      audio.playBossUnseal();
       void haptics.heavy();
       this.showToast(`⚡ 封印解除！機關已啟動，討伐 ${unsealedBossName || '關底首領'}！`);
     } else if (remainingGuardians > 0 && this.world.monsters.some((m) => m.sealed)) {

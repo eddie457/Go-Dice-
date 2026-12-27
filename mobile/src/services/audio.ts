@@ -1,11 +1,22 @@
+export type BgmTrack = 'menu' | 'island' | 'sky' | 'dungeon' | 'boss';
+
+const BGM_SRC: Record<BgmTrack, string> = {
+  menu: './assets/audio/bgm_menu.mp3',
+  island: './assets/audio/bgm_island.mp3',
+  sky: './assets/audio/bgm_sky.mp3',
+  dungeon: './assets/audio/bgm_dungeon.mp3',
+  boss: './assets/audio/bgm_boss.mp3',
+};
+
 class AudioService {
   private ctx: AudioContext | null = null;
   private bgmEl: HTMLAudioElement | null = null;
-  private currentTrack: 'menu' | 'game' | null = null;
+  private currentTrack: BgmTrack | null = null;
   private bgmVolume = 0.45;
   private sfxVolume = 0.75;
   private unlocked = false;
   private clickBuffer: AudioBuffer | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
 
   setVolumes(bgm: number, sfx: number): void {
     this.bgmVolume = Math.max(0, Math.min(1, bgm));
@@ -18,12 +29,15 @@ class AudioService {
   unlock(): void {
     if (this.unlocked) return;
     this.unlocked = true;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (AudioCtx) {
       this.ctx = new AudioCtx();
       if (this.ctx.state === 'suspended') {
         void this.ctx.resume();
       }
+      this.ensureNoiseBuffer(this.ctx);
       void this.preloadWav('./assets/audio/Click2.wav');
     }
     if (this.currentTrack && this.bgmEl && this.bgmEl.paused && this.bgmVolume > 0) {
@@ -42,7 +56,7 @@ class AudioService {
     }
   }
 
-  playBgm(track: 'menu' | 'game'): void {
+  playBgm(track: BgmTrack): void {
     if (this.currentTrack === track && this.bgmEl) {
       if (this.unlocked && this.bgmEl.paused && this.bgmVolume > 0) {
         void this.bgmEl.play().catch(() => {});
@@ -54,14 +68,17 @@ class AudioService {
       this.bgmEl.pause();
       this.bgmEl.src = '';
     }
-    const src = track === 'menu' ? './assets/audio/bgm_menu.mp3' : './assets/audio/bgm_game.mp3';
-    const audio = new Audio(src);
+    const audio = new Audio(BGM_SRC[track]);
     audio.loop = true;
     audio.volume = this.bgmVolume;
     this.bgmEl = audio;
     if (this.unlocked && this.bgmVolume > 0) {
       void audio.play().catch(() => {});
     }
+  }
+
+  getCurrentTrack(): BgmTrack | null {
+    return this.currentTrack;
   }
 
   stopBgm(): void {
@@ -73,14 +90,63 @@ class AudioService {
   private ensureCtx(): AudioContext | null {
     if (this.sfxVolume <= 0.001) return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    this.ensureNoiseBuffer(this.ctx);
     return this.ctx;
+  }
+
+  private ensureNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const length = Math.floor(ctx.sampleRate * 0.8);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  private playNoise(
+    duration: number,
+    filterType: BiquadFilterType,
+    freqStart: number,
+    freqEnd: number,
+    volumeScale: number,
+    delay = 0,
+    q = 1.4
+  ): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const buffer = this.ensureNoiseBuffer(ctx);
+    const now = ctx.currentTime + delay;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.Q.setValueAtTime(q, now);
+    filter.frequency.setValueAtTime(Math.max(40, freqStart), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0.001, this.sfxVolume * volumeScale), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(now);
+    src.stop(now + duration + 0.02);
   }
 
   playClick(): void {
@@ -90,26 +156,34 @@ class AudioService {
       const src = ctx.createBufferSource();
       src.buffer = this.clickBuffer;
       const gain = ctx.createGain();
-      gain.gain.value = this.sfxVolume * 0.6;
+      gain.gain.value = this.sfxVolume * 0.55;
       src.connect(gain).connect(ctx.destination);
       src.start();
       return;
     }
-    this.tone(660, 0.06, 'triangle', 0.25);
+    this.tone(720, 0.055, 'triangle', 0.24);
   }
 
+  /** Tactile wooden dice roll step on the board */
   playDiceStep(): void {
-    this.playDiceBounce(1);
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    // Crisp wood clack + soft thock
+    this.playNoise(0.04, 'bandpass', 1800, 900, 0.22, 0, 2.2);
+    this.playDiceBounce(0.95);
   }
 
+  /** Hand-shake rattle + upward air whoosh when tossing battle die */
   playDiceToss(): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
-    // Playful rapid hand-shake rattle as die launches upward
-    this.tone(420 + Math.random() * 60, 0.045, 'triangle', 0.16, 0);
-    this.tone(540 + Math.random() * 70, 0.05, 'triangle', 0.14, 0.055);
+    this.playNoise(0.14, 'bandpass', 700, 2600, 0.2, 0, 1.5);
+    this.tone(440 + Math.random() * 50, 0.038, 'triangle', 0.16, 0);
+    this.tone(560 + Math.random() * 60, 0.038, 'triangle', 0.15, 0.045);
+    this.tone(680 + Math.random() * 70, 0.042, 'triangle', 0.14, 0.09);
   }
 
+  /** Realistic wooden tabletop bounce clack */
   playDiceBounce(strength = 1): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
@@ -118,22 +192,44 @@ class AudioService {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    const baseFreq = 260 + (1 - clamped) * 140 + Math.random() * 50;
+    const baseFreq = 310 + (1 - clamped) * 140 + Math.random() * 45;
     osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(92, now + 0.065);
+    osc.frequency.exponentialRampToValueAtTime(105, now + 0.055);
     gain.gain.setValueAtTime(this.sfxVolume * 0.34 * clamped, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.08);
+    osc.stop(now + 0.07);
+
+    this.playNoise(0.025, 'bandpass', 2200, 1100, 0.18 * clamped, 0, 2.5);
   }
 
+  /** Metallic lock rattle when chest dice requirement is not met */
+  playChestLocked(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    this.playNoise(0.05, 'bandpass', 1500, 700, 0.22, 0, 3.0);
+    this.tone(175, 0.07, 'square', 0.16, 0);
+    this.tone(135, 0.09, 'square', 0.18, 0.065);
+  }
+
+  /** Latch click + rising treasure fanfare chime */
   playChestOpen(): void {
-    this.arpeggio([523.25, 659.25, 783.99, 1046.5], 0.07, 'sine', 0.26);
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    this.playNoise(0.045, 'highpass', 1800, 2400, 0.18, 0, 1.5);
+    this.arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.06, 'triangle', 0.24);
+    this.tone(1046.5, 0.35, 'sine', 0.16, 0.24);
   }
 
-  playBattleStart(): void {
-    this.arpeggio([330, 392, 523.25], 0.06, 'sawtooth', 0.16);
+  playBattleStart(isBoss = false): void {
+    if (isBoss) {
+      this.playNoise(0.18, 'bandpass', 400, 1800, 0.28, 0, 1.2);
+      this.arpeggio([220, 277.18, 329.63, 440, 554.37], 0.055, 'sawtooth', 0.18);
+      return;
+    }
+    this.playNoise(0.12, 'bandpass', 500, 1600, 0.2, 0, 1.2);
+    this.arpeggio([330, 392, 523.25], 0.055, 'sawtooth', 0.16);
   }
 
   playHit(isCrit = false): void {
@@ -143,72 +239,112 @@ class AudioService {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = isCrit ? 'sawtooth' : 'square';
-    osc.frequency.setValueAtTime(isCrit ? 480 : 220, now);
-    osc.frequency.exponentialRampToValueAtTime(65, now + (isCrit ? 0.22 : 0.14));
-    gain.gain.setValueAtTime(this.sfxVolume * (isCrit ? 0.35 : 0.24), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (isCrit ? 0.24 : 0.16));
+    osc.frequency.setValueAtTime(isCrit ? 520 : 240, now);
+    osc.frequency.exponentialRampToValueAtTime(60, now + (isCrit ? 0.24 : 0.14));
+    gain.gain.setValueAtTime(this.sfxVolume * (isCrit ? 0.36 : 0.24), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isCrit ? 0.26 : 0.16));
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.25);
+    osc.stop(now + 0.28);
+
+    this.playNoise(isCrit ? 0.14 : 0.08, 'lowpass', isCrit ? 3400 : 2000, 400, isCrit ? 0.3 : 0.2, 0);
     if (isCrit) {
-      this.tone(880, 0.18, 'triangle', 0.25, 0.04);
+      this.tone(987.77, 0.18, 'triangle', 0.24, 0.03);
+      this.tone(1318.5, 0.24, 'sine', 0.22, 0.08);
     }
   }
 
+  /** Metallic shield clang when blocking an enemy counterattack */
+  playShieldBlock(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    this.playNoise(0.08, 'bandpass', 2400, 1200, 0.24, 0, 3.0);
+    this.tone(620, 0.16, 'triangle', 0.24, 0);
+    this.tone(930, 0.2, 'sine', 0.2, 0.02);
+  }
+
+  /** Armor-up clink when activating Iron Shield */
+  playShieldArm(): void {
+    this.arpeggio([392, 523.25, 783.99], 0.055, 'triangle', 0.22);
+  }
+
+  /** Golden sparkle when activating Lucky 6 */
+  playLucky6Arm(): void {
+    this.arpeggio([587.33, 739.99, 880, 1174.66], 0.05, 'sine', 0.24);
+  }
+
+  /** Burst pop when a monster/boss is defeated */
+  playEnemyDefeat(): void {
+    this.playNoise(0.16, 'lowpass', 1800, 260, 0.26, 0);
+    this.arpeggio([440, 554.37, 659.25], 0.055, 'triangle', 0.22);
+  }
+
   playHurt(): void {
-    this.tone(150, 0.18, 'sawtooth', 0.25);
-    this.tone(110, 0.2, 'square', 0.18, 0.07);
+    this.playNoise(0.14, 'lowpass', 1200, 220, 0.24, 0);
+    this.tone(155, 0.18, 'sawtooth', 0.26, 0);
+    this.tone(105, 0.22, 'square', 0.18, 0.07);
   }
 
+  /** Sharp metallic SHING + heavy crunch */
   playTrapSpike(): void {
-    this.tone(720, 0.06, 'sawtooth', 0.24, 0);
-    this.tone(160, 0.22, 'sawtooth', 0.3, 0.03);
-    this.tone(95, 0.2, 'square', 0.22, 0.08);
+    this.playNoise(0.14, 'highpass', 2600, 1200, 0.26, 0, 1.8);
+    this.tone(1320, 0.12, 'triangle', 0.22, 0);
+    this.tone(880, 0.1, 'sawtooth', 0.2, 0.02);
+    this.tone(140, 0.22, 'sawtooth', 0.3, 0.04);
   }
 
+  /** Explosive fire WHOOSH-ROAR + crackle */
   playTrapFlame(): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
+    this.playNoise(0.42, 'lowpass', 2800, 280, 0.42, 0, 1.2);
     const now = ctx.currentTime;
-    // Roaring low-mid fire burst + crackle
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(190, now);
-    osc.frequency.exponentialRampToValueAtTime(55, now + 0.34);
-    gain.gain.setValueAtTime(this.sfxVolume * 0.34, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.34);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.3, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.38);
-    this.tone(520, 0.09, 'triangle', 0.16, 0.04);
-    this.tone(360, 0.12, 'sawtooth', 0.16, 0.1);
+    this.tone(480, 0.08, 'triangle', 0.16, 0.05);
+    this.tone(360, 0.11, 'sawtooth', 0.16, 0.12);
   }
 
+  /** Classic ascending spring BOING + air whoosh */
   playTrapSpring(): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
+    this.playNoise(0.22, 'bandpass', 600, 2400, 0.2, 0, 1.2);
     const now = ctx.currentTime;
-    // Classic ascending spring "BOING!"
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(190, now);
-    osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
-    osc.frequency.exponentialRampToValueAtTime(340, now + 0.32);
-    gain.gain.setValueAtTime(this.sfxVolume * 0.36, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.34);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.38, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.37);
+    osc.stop(now + 0.38);
   }
 
+  /** Eerie descending dark bell + warped shimmer */
   playTrapCurse(): void {
-    this.arpeggio([587.33, 466.16, 369.99, 261.63], 0.065, 'triangle', 0.24);
+    this.playNoise(0.24, 'bandpass', 1600, 320, 0.2, 0, 2.2);
+    this.arpeggio([587.33, 466.16, 369.99, 261.63, 196], 0.06, 'triangle', 0.24);
   }
 
   playHeal(): void {
-    this.arpeggio([440, 554.37, 659.25, 880], 0.06, 'sine', 0.22);
+    this.arpeggio([440, 554.37, 659.25, 880], 0.06, 'sine', 0.24);
+  }
+
+  playBossUnseal(): void {
+    this.playNoise(0.22, 'bandpass', 400, 2200, 0.24, 0, 1.4);
+    this.arpeggio([293.66, 369.99, 440, 587.33, 880], 0.075, 'triangle', 0.26);
   }
 
   playPortalUnlock(): void {
@@ -237,7 +373,7 @@ class AudioService {
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
-    gain.gain.setValueAtTime(this.sfxVolume * volumeScale, start);
+    gain.gain.setValueAtTime(Math.max(0.001, this.sfxVolume * volumeScale), start);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     osc.connect(gain).connect(ctx.destination);
     osc.start(start);
