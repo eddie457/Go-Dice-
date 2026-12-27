@@ -63,19 +63,24 @@ export const THEME_PALETTES: Record<ThemeType, ThemePalette> = {
 export interface BuiltPlatform {
   def: MovingPlatformDef;
   group: THREE.Group;
+  deckMat: THREE.MeshStandardMaterial;
+  lockBadge: THREE.Sprite | null;
   currentGrid: THREE.Vector3;
   atEndA: boolean;
   atEndB: boolean;
   phaseTime: number;
+  locked: boolean;
 }
 
 export interface BuiltMonster {
   def: MonsterDef;
   group: THREE.Group;
   bodyMesh: THREE.Object3D;
+  sealMesh: THREE.Group | null;
   hp: number;
   maxHp: number;
   defeated: boolean;
+  sealed: boolean;
   baseY: number;
   hitFlash: number;
 }
@@ -85,8 +90,10 @@ export interface BuiltChest {
   group: THREE.Group;
   lidPivot: THREE.Group;
   gemMesh: THREE.Mesh;
+  badgeSprite: THREE.Sprite;
   opened: boolean;
   openAnim: number;
+  shakeTimer: number;
 }
 
 export interface BuiltTrap {
@@ -253,7 +260,11 @@ function createPropMesh(prop: PropDef): THREE.Group {
   return g;
 }
 
-function createMonsterMesh(def: MonsterDef): { group: THREE.Group; body: THREE.Object3D } {
+function createMonsterMesh(def: MonsterDef): {
+  group: THREE.Group;
+  body: THREE.Object3D;
+  sealMesh: THREE.Group | null;
+} {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
@@ -425,7 +436,81 @@ function createMonsterMesh(def: MonsterDef): { group: THREE.Group; body: THREE.O
   dangerRing.position.y = 0.04;
   group.add(dangerRing);
 
-  return { group, body };
+  let sealMesh: THREE.Group | null = null;
+  if (def.sealedUntilGuardiansCleared) {
+    sealMesh = new THREE.Group();
+    const dome = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.38, 1),
+      new THREE.MeshStandardMaterial({
+        color: 0xff4d5a,
+        emissive: 0xd92638,
+        emissiveIntensity: 0.6,
+        transparent: true,
+        opacity: 0.34,
+        roughness: 0.15,
+        metalness: 0.1,
+        wireframe: false,
+        depthWrite: false,
+      })
+    );
+    dome.position.y = 1.05;
+    sealMesh.add(dome);
+
+    const cage = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.42, 1),
+      new THREE.MeshBasicMaterial({
+        color: 0xffc857,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.55,
+      })
+    );
+    cage.position.y = 1.05;
+    sealMesh.add(cage);
+
+    const sealBadge = createFloatingBadge('🔒 魔王封印', '#5e1420', '#ffba42', '#fff7e6');
+    sealBadge.position.set(0, 2.75, 0);
+    sealBadge.scale.set(1.9, 0.78, 1);
+    sealMesh.add(sealBadge);
+
+    group.add(sealMesh);
+  }
+
+  return { group, body, sealMesh };
+}
+
+function createFloatingBadge(
+  label: string,
+  bgHex: string,
+  borderHex: string,
+  textHex: string
+): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 104;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, 256, 104);
+  ctx.fillStyle = bgHex;
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.roundRect(10, 12, 236, 80, 38);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = textHex;
+  ctx.font = 'bold 42px -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 128, 54);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.renderOrder = 10;
+  return sprite;
 }
 
 function createChestMesh(def: ChestDef): BuiltChest {
@@ -469,16 +554,30 @@ function createChestMesh(def: ChestDef): BuiltChest {
       roughness: 0.15,
     })
   );
-  gemMesh.position.set(0, 1.15, 0);
+  gemMesh.position.set(0, 1.12, 0);
   group.add(gemMesh);
+
+  const isExact = def.requirement.op === '==';
+  const reqText = isExact ? `= ${def.requirement.value}` : `≥ ${def.requirement.value}`;
+  const badgeSprite = createFloatingBadge(
+    `🎲 ${reqText}`,
+    isExact ? '#fff3cf' : '#fdfaf2',
+    isExact ? '#e08b14' : '#2cb36e',
+    isExact ? '#9c3614' : '#184e34'
+  );
+  badgeSprite.position.set(0, 1.85, 0);
+  badgeSprite.scale.set(1.45, 0.6, 1);
+  group.add(badgeSprite);
 
   return {
     def,
     group,
     lidPivot,
     gemMesh,
+    badgeSprite,
     opened: false,
     openAnim: 0,
+    shakeTimer: 0,
   };
 }
 
@@ -732,15 +831,18 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
   for (const pdef of level.platforms) {
     const group = new THREE.Group();
     const isElev = pdef.kind === 'elevator';
+    const initiallyLocked = Boolean(pdef.requiresGuardiansCleared);
+
+    const deckMat = new THREE.MeshStandardMaterial({
+      color: initiallyLocked ? 0x7d3a46 : isElev ? 0x6dd5fa : 0xd49b54,
+      emissive: initiallyLocked ? 0x5c111e : isElev ? 0x1b6ea8 : 0x3b2209,
+      emissiveIntensity: initiallyLocked ? 0.55 : isElev ? 0.55 : 0.15,
+      roughness: isElev ? 0.28 : 0.65,
+    });
 
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(TILE_SIZE - 0.08, 0.34, TILE_SIZE - 0.08),
-      new THREE.MeshStandardMaterial({
-        color: isElev ? 0x6dd5fa : 0xd49b54,
-        emissive: isElev ? 0x1b6ea8 : 0x3b2209,
-        emissiveIntensity: isElev ? 0.55 : 0.15,
-        roughness: isElev ? 0.28 : 0.65,
-      })
+      deckMat
     );
     deck.position.y = -0.17;
     deck.receiveShadow = true;
@@ -757,6 +859,14 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
     );
     trim.position.y = -0.32;
     group.add(trim);
+
+    let lockBadge: THREE.Sprite | null = null;
+    if (initiallyLocked) {
+      lockBadge = createFloatingBadge('🔒 光梯封印', '#5e1420', '#ffba42', '#fff7e6');
+      lockBadge.position.set(0, 1.3, 0);
+      lockBadge.scale.set(1.75, 0.72, 1);
+      group.add(lockBadge);
+    }
 
     // Subtle track guide dots between endpoints
     const fromV = new THREE.Vector3(...pdef.from).multiplyScalar(TILE_SIZE);
@@ -782,17 +892,20 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
     platforms.push({
       def: pdef,
       group,
+      deckMat,
+      lockBadge,
       currentGrid: new THREE.Vector3(...pdef.from),
       atEndA: true,
       atEndB: false,
       phaseTime: 0,
+      locked: initiallyLocked,
     });
   }
 
   // Monsters
   const monsters: BuiltMonster[] = [];
   for (const mdef of level.monsters) {
-    const { group, body } = createMonsterMesh(mdef);
+    const { group, body, sealMesh } = createMonsterMesh(mdef);
     const baseY = mdef.y * TILE_SIZE;
     group.position.set(mdef.x * TILE_SIZE, baseY, mdef.z * TILE_SIZE);
     root.add(group);
@@ -800,9 +913,11 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
       def: mdef,
       group,
       bodyMesh: body,
+      sealMesh,
       hp: mdef.hp,
       maxHp: mdef.hp,
       defeated: false,
+      sealed: Boolean(mdef.sealedUntilGuardiansCleared),
       baseY,
       hitFlash: 0,
     });

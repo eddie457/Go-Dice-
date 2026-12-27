@@ -8,6 +8,7 @@ import type {
   ItemType,
   LevelDef,
   SaveData,
+  TutorialStatus,
 } from '../types';
 import { audio } from '../services/audio';
 import { haptics } from '../services/haptics';
@@ -120,6 +121,7 @@ export class GameEngine {
   private toastTimeout: number | null = null;
   private resultStars = 0;
   private isFinalVictory = false;
+  private tutorialCameraUsed = false;
 
   public saveData: SaveData = loadSaveData();
   private onHudChange: (snapshot: HudSnapshot) => void;
@@ -228,11 +230,23 @@ export class GameEngine {
     if (this.screen !== 'playing' || this.activeBattle) return;
     this.camYaw -= deltaX * 0.0065;
     this.camPitch = Math.max(0.45, Math.min(1.36, this.camPitch + deltaY * 0.005));
+    if (Math.hypot(deltaX, deltaY) > 3) {
+      this.markCameraTutorialUsed();
+    }
   }
 
   zoomCamera(delta: number): void {
     if (this.screen !== 'playing' || this.activeBattle) return;
     this.camDistance = Math.max(11, Math.min(28, this.camDistance + delta));
+    if (Math.abs(delta) > 0.15) {
+      this.markCameraTutorialUsed();
+    }
+  }
+
+  markCameraTutorialUsed(): void {
+    if (!this.currentLevel.isTutorial || this.tutorialCameraUsed) return;
+    this.tutorialCameraUsed = true;
+    this.emitHud();
   }
 
   resetCamera(): void {
@@ -284,7 +298,10 @@ export class GameEngine {
     this.trapCooldown = 0;
     this.resultStars = 0;
     this.isFinalVictory = false;
-    this.inventory = { heal: 1, lucky6: 1, shield: 1 };
+    this.tutorialCameraUsed = false;
+    this.inventory = def.isTutorial
+      ? { heal: 0, lucky6: 1, shield: 0 }
+      : { heal: 1, lucky6: 1, shield: 1 };
 
     this.diceMesh.quaternion.identity();
     this.diceMesh.scale.set(1, 1, 1);
@@ -298,7 +315,11 @@ export class GameEngine {
       audio.playBgm('menu');
     } else {
       audio.playBgm('game');
-      this.showToast(`第 ${def.id} 關：${def.name}`);
+      if (def.isTutorial) {
+        this.showToast('歡迎來到新手教學島！可隨時點上方跳過');
+      } else {
+        this.showToast(`第 ${def.id} 關：${def.name}`);
+      }
     }
 
     this.emitHud();
@@ -307,15 +328,29 @@ export class GameEngine {
   startGame(levelId?: number): void {
     audio.unlock();
     audio.playClick();
-    const id = levelId ?? this.saveData.unlockedLevel;
+    const id =
+      levelId !== undefined
+        ? levelId
+        : !this.saveData.tutorialDone
+          ? 0
+          : this.saveData.unlockedLevel;
     this.loadLevel(id, 'playing');
+  }
+
+  skipTutorial(): void {
+    audio.unlock();
+    audio.playClick();
+    this.saveData.tutorialDone = true;
+    persistSaveData(this.saveData);
+    this.loadLevel(1, 'playing');
   }
 
   returnToMenu(): void {
     audio.playClick();
     this.activeBattle = null;
     this.activeMonsterRef = null;
-    this.loadLevel(this.currentLevel.id, 'menu');
+    const backdropId = this.currentLevel.isTutorial ? 1 : this.currentLevel.id;
+    this.loadLevel(backdropId, 'menu');
   }
 
   pauseGame(): void {
@@ -339,7 +374,8 @@ export class GameEngine {
 
   nextLevel(): void {
     audio.playClick();
-    const next = Math.min(LEVELS.length, this.currentLevel.id + 1);
+    const maxId = LEVELS[LEVELS.length - 1].id;
+    const next = Math.min(maxId, this.currentLevel.id + 1);
     this.loadLevel(next, 'playing');
   }
 
@@ -432,14 +468,32 @@ export class GameEngine {
 
     // 1. Check if boarding a docked moving platform / elevator
     let targetPlatform: BuiltPlatform | null = null;
+    let blockedByLockedPlatform = false;
     for (const plat of this.world.platforms) {
       if (plat === this.ridingPlatform) continue;
       const distXZ = Math.hypot(plat.currentGrid.x - tx, plat.currentGrid.z - tz);
       const distY = Math.abs(plat.currentGrid.y - ty);
       if (distXZ < 0.58 && distY < 0.45) {
-        targetPlatform = plat;
+        if (plat.locked) {
+          blockedByLockedPlatform = true;
+        } else {
+          targetPlatform = plat;
+        }
         break;
       }
+    }
+
+    if (blockedByLockedPlatform) {
+      this.bumpAnim = {
+        origin: this.diceGroup.position.clone(),
+        dir: new THREE.Vector3(dx, 0, dz),
+        elapsed: 0,
+        duration: 0.14,
+      };
+      void haptics.medium();
+      const rem = this.getRemainingGuardiansCount();
+      this.showToast(`光梯封印中！請先擊敗下層守衛（剩餘 ${rem} 隻）`);
+      return;
     }
 
     // 2. Otherwise check static island tile at matching elevation (not blocked by a prop)
@@ -682,7 +736,7 @@ export class GameEngine {
     const gy = Math.round(this.gridPos.y);
     const gz = Math.round(this.gridPos.z);
 
-    // 1. Chest pickup
+    // 1. Chest pickup (checks dice top face against requirement)
     for (const chest of this.world.chests) {
       if (
         !chest.opened &&
@@ -690,18 +744,30 @@ export class GameEngine {
         chest.def.z === gz &&
         Math.abs(chest.def.y - gy) < 0.5
       ) {
-        chest.opened = true;
-        this.inventory[chest.def.item]++;
-        audio.playChestOpen();
-        void haptics.success();
-        const label =
-          chest.def.item === 'heal'
-            ? '回復藥水 (+18 HP)'
-            : chest.def.item === 'lucky6'
-              ? '幸運六面 (必出 6 暴擊)'
-              : '鐵壁護盾 (2 回合免傷)';
-        this.showToast(`開啟寶箱！獲得【${label}】`);
-        this.spawnBurst(chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xffd359, 16);
+        const req = chest.def.requirement;
+        const ok =
+          req.op === '==' ? this.faces.top === req.value : this.faces.top >= req.value;
+        if (!ok) {
+          chest.shakeTimer = 0.36;
+          audio.playClick();
+          void haptics.medium();
+          const condText = req.op === '==' ? `= ${req.value}` : `≥ ${req.value}`;
+          this.showToast(`寶箱鎖定中！需要頂面 ${condText}（目前為 ${this.faces.top}）`);
+        } else {
+          chest.opened = true;
+          chest.badgeSprite.visible = false;
+          this.inventory[chest.def.item]++;
+          audio.playChestOpen();
+          void haptics.success();
+          const label =
+            chest.def.item === 'heal'
+              ? '回復藥水 (+18 HP)'
+              : chest.def.item === 'lucky6'
+                ? '幸運六面 (必出 6 暴擊)'
+                : '鐵壁護盾 (2 回合免傷)';
+          this.showToast(`解鎖寶箱！獲得【${label}】`);
+          this.spawnBurst(chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xffd359, 16);
+        }
       }
     }
 
@@ -713,6 +779,14 @@ export class GameEngine {
         mons.def.z === gz &&
         Math.abs(mons.def.y - gy) < 0.5
       ) {
+        if (mons.sealed) {
+          this.gridPos.copy(this.preBattleGrid);
+          this.syncDiceToGrid();
+          void haptics.medium();
+          const rem = this.getRemainingGuardiansCount();
+          this.showToast(`魔王結界尚未解除！請先擊敗下層守衛（剩餘 ${rem} 隻）`);
+          return;
+        }
         this.startBattle(mons);
         return;
       }
@@ -723,6 +797,13 @@ export class GameEngine {
     if (this.world.portal.unlocked && px === gx && pz === gz && Math.abs(py - gy) < 0.5) {
       this.handleLevelClear();
     }
+  }
+
+  private getRemainingGuardiansCount(): number {
+    if (!this.world) return 0;
+    return this.world.monsters.filter(
+      (m) => !m.defeated && !m.def.sealedUntilGuardiansCleared
+    ).length;
   }
 
   private startBattle(mons: BuiltMonster): void {
@@ -777,12 +858,48 @@ export class GameEngine {
     this.activeMonsterRef = null;
     void haptics.success();
 
+    // Check if clearing all lower guardians breaks elevator & Boss seal
+    const remainingGuardians = this.getRemainingGuardiansCount();
+    let justUnsealed = false;
+    if (remainingGuardians === 0) {
+      for (const plat of this.world.platforms) {
+        if (plat.locked) {
+          plat.locked = false;
+          plat.phaseTime = 0;
+          plat.deckMat.color.setHex(0x6dd5fa);
+          plat.deckMat.emissive.setHex(0x1b6ea8);
+          plat.deckMat.emissiveIntensity = 0.65;
+          if (plat.lockBadge) plat.lockBadge.visible = false;
+          this.spawnBurst(plat.group.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x6dd5fa, 20);
+          justUnsealed = true;
+        }
+      }
+      for (const m of this.world.monsters) {
+        if (m.sealed) {
+          m.sealed = false;
+          if (m.sealMesh) m.sealMesh.visible = false;
+          this.spawnBurst(m.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffc857, 26);
+          justUnsealed = true;
+        }
+      }
+    }
+
     const remaining = this.world.monsters.filter((m) => !m.defeated).length;
     if (remaining === 0 && !this.world.portal.unlocked) {
       this.world.portal.unlocked = true;
       audio.playPortalUnlock();
       this.spawnBurst(this.world.portal.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd359, 24);
-      this.showToast('全部守衛已擊倒！金色傳送門已開啟！');
+      this.showToast(
+        this.currentLevel.isTutorial
+          ? '太棒了！走進金色傳送門完成新手教學！'
+          : '全部守衛已擊倒！金色傳送門已開啟！'
+      );
+    } else if (justUnsealed) {
+      audio.playPortalUnlock();
+      void haptics.heavy();
+      this.showToast('⚡ 封印解除！光梯已啟動，上樓討伐紅龍骰王！');
+    } else if (remainingGuardians > 0 && this.world.monsters.some((m) => m.sealed)) {
+      this.showToast(`擊敗 ${mons.def.name}！還剩 ${remainingGuardians} 位下層守衛即可解封光梯`);
     } else {
       this.showToast(`擊敗 ${mons.def.name}！剩餘守衛：${remaining}`);
     }
@@ -816,7 +933,8 @@ export class GameEngine {
   private handleLevelClear(): void {
     if (!this.world) return;
     this.screen = 'victory';
-    this.isFinalVictory = this.currentLevel.id === LEVELS.length;
+    const maxId = LEVELS[LEVELS.length - 1].id;
+    this.isFinalVictory = this.currentLevel.id === maxId;
 
     const allChests = this.world.chests.every((c) => c.opened);
     let stars = 1;
@@ -825,6 +943,9 @@ export class GameEngine {
     this.resultStars = stars;
 
     // Persist record & unlock next stage
+    if (this.currentLevel.isTutorial) {
+      this.saveData.tutorialDone = true;
+    }
     const prev = this.saveData.records[this.currentLevel.id] ?? {
       cleared: false,
       stars: 0,
@@ -835,7 +956,7 @@ export class GameEngine {
       stars: Math.max(prev.stars, stars),
       bestSteps: prev.bestSteps === null ? this.steps : Math.min(prev.bestSteps, this.steps),
     };
-    if (this.currentLevel.id < LEVELS.length) {
+    if (!this.currentLevel.isTutorial && this.currentLevel.id < maxId) {
       this.saveData.unlockedLevel = Math.max(this.saveData.unlockedLevel, this.currentLevel.id + 1);
     }
     persistSaveData(this.saveData);
@@ -844,6 +965,59 @@ export class GameEngine {
     void haptics.success();
     this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd359, 32);
     this.emitHud();
+  }
+
+  private buildTutorialStatus(chestsOpened: number, monstersDefeated: number): TutorialStatus | null {
+    if (!this.currentLevel.isTutorial || this.screen !== 'playing') return null;
+
+    const moveDone = this.steps >= 2;
+    const cameraDone = this.tutorialCameraUsed;
+    const chestDone = chestsOpened >= 1;
+    const battleDone = monstersDefeated >= 1;
+
+    const steps = [
+      {
+        done: moveDone,
+        title: '步驟 1/4 · 翻滾前進',
+        instruction: '單指滑動畫面（或點左下方向盤）翻滾 2 步，方向盤數字會預告翻過去後的頂面點數！',
+      },
+      {
+        done: cameraDone,
+        title: '步驟 2/4 · 視角旋轉與縮放',
+        instruction: '雙指拖曳可旋轉角度、雙指捏合可縮放畫面（或點右上角 🎥 快速切換視角）',
+      },
+      {
+        done: chestDone,
+        title: '步驟 3/4 · 控骰開寶箱',
+        instruction: '寶箱上方會顯示解鎖點數！翻出頂面 ≥ 4 踩上左側寶箱領取回復藥水',
+      },
+      {
+        done: battleDone,
+        title: '步驟 4/4 · 先手點數戰鬥',
+        instruction: '撞擊右側史萊姆會直接用「頂面點數」造成先手傷害（6 點再觸發暴擊！）',
+      },
+    ];
+
+    const idx = steps.findIndex((s) => !s.done);
+    if (idx === -1) {
+      return {
+        active: true,
+        stepIndex: 4,
+        totalSteps: 4,
+        title: '教學完成！',
+        instruction: '踏進北側發光的金色傳送門，正式展開冒險吧！',
+        completedAll: true,
+      };
+    }
+
+    return {
+      active: true,
+      stepIndex: idx,
+      totalSteps: 4,
+      title: steps[idx].title,
+      instruction: steps[idx].instruction,
+      completedAll: false,
+    };
   }
 
   private syncDiceToGrid(): void {
@@ -902,13 +1076,24 @@ export class GameEngine {
     this.toastTimeout = window.setTimeout(() => {
       this.toastText = null;
       this.emitHud();
-    }, 2600);
+    }, 2800);
     this.emitHud();
   }
 
   private emitHud(): void {
     const monstersTotal = this.world ? this.world.monsters.length : 0;
     const monstersDefeated = this.world ? this.world.monsters.filter((m) => m.defeated).length : 0;
+    const guardians = this.world
+      ? this.world.monsters.filter((m) => !m.def.sealedUntilGuardiansCleared)
+      : [];
+    const guardiansTotal = guardians.length;
+    const guardiansDefeated = guardians.filter((m) => m.defeated).length;
+    const sealedBosses = this.world
+      ? this.world.monsters.filter((m) => m.def.sealedUntilGuardiansCleared)
+      : [];
+    const hasSealedBoss = sealedBosses.length > 0;
+    const bossSealBroken = hasSealedBoss && sealedBosses.every((m) => !m.sealed);
+
     const chestsTotal = this.world ? this.world.chests.length : 0;
     const chestsOpened = this.world ? this.world.chests.filter((c) => c.opened).length : 0;
 
@@ -916,6 +1101,7 @@ export class GameEngine {
       screen: this.screen,
       levelId: this.currentLevel.id,
       levelName: this.currentLevel.name,
+      isTutorial: Boolean(this.currentLevel.isTutorial),
       hp: this.hp,
       maxHp: MAX_HP,
       lives: this.lives,
@@ -923,6 +1109,10 @@ export class GameEngine {
       steps: this.steps,
       monstersDefeated,
       monstersTotal,
+      guardiansDefeated,
+      guardiansTotal,
+      hasSealedBoss,
+      bossSealBroken,
       chestsOpened,
       chestsTotal,
       portalUnlocked: this.world?.portal.unlocked ?? false,
@@ -930,6 +1120,7 @@ export class GameEngine {
       rollPreviews: this.getScreenRollPreviews(),
       inventory: { ...this.inventory },
       battle: this.activeBattle ? { ...this.activeBattle } : null,
+      tutorial: this.buildTutorialStatus(chestsOpened, monstersDefeated),
       toast: this.toastText,
       resultStars: this.resultStars,
       isFinalVictory: this.isFinalVictory,
@@ -971,8 +1162,16 @@ export class GameEngine {
       if (c.position.x > 55) c.position.x = -55;
     }
 
-    // 3. Moving platforms & elevators (smooth dwell at endpoints)
+    // 3. Moving platforms & elevators (smooth dwell at endpoints; stay stationary while locked)
     for (const plat of this.world.platforms) {
+      if (plat.locked) {
+        plat.deckMat.emissiveIntensity = 0.45 + Math.sin(this.time * 3.5) * 0.2;
+        if (plat.lockBadge) {
+          plat.lockBadge.position.y = 1.32 + Math.sin(this.time * 2.8) * 0.1;
+        }
+        continue;
+      }
+
       plat.phaseTime += dt;
       const moveDur = Math.max(1.2, (plat.def.period - plat.def.pauseAtEnds * 2) / 2);
       const cycle = plat.def.pauseAtEnds * 2 + moveDur * 2;
@@ -1018,13 +1217,17 @@ export class GameEngine {
       );
     }
 
-    // 4. Monsters idle animation & hit flash
+    // 4. Monsters idle animation, Boss seal rotation & hit flash
     for (let i = 0; i < this.world.monsters.length; i++) {
       const m = this.world.monsters[i];
       if (m.defeated) continue;
       const bob = Math.sin(this.time * 3.1 + i * 1.4) * 0.12;
       m.bodyMesh.position.y = bob;
       m.bodyMesh.rotation.y = Math.sin(this.time * 1.2 + i) * 0.35;
+      if (m.sealed && m.sealMesh) {
+        m.sealMesh.children[0].rotation.y += dt * 0.55;
+        m.sealMesh.children[1].rotation.y -= dt * 0.75;
+      }
       if (m.hitFlash > 0) {
         m.hitFlash = Math.max(0, m.hitFlash - dt);
         const s = 1 + Math.sin(m.hitFlash * 40) * 0.12;
@@ -1034,15 +1237,24 @@ export class GameEngine {
       }
     }
 
-    // 5. Chests idle gem float & lid opening animation
+    // 5. Chests idle gem/badge float, wrong-face shake & lid opening animation
     for (const chest of this.world.chests) {
       if (chest.opened) {
         chest.openAnim = Math.min(1, chest.openAnim + dt * 4.5);
         chest.lidPivot.rotation.x = -chest.openAnim * 1.65;
         chest.gemMesh.visible = false;
+        chest.badgeSprite.visible = false;
+        chest.group.rotation.z = 0;
       } else {
-        chest.gemMesh.position.y = 1.12 + Math.sin(this.time * 3.2) * 0.14;
+        chest.gemMesh.position.y = 1.12 + Math.sin(this.time * 3.2) * 0.12;
         chest.gemMesh.rotation.y += dt * 1.8;
+        chest.badgeSprite.position.y = 1.88 + Math.sin(this.time * 2.6) * 0.08;
+        if (chest.shakeTimer > 0) {
+          chest.shakeTimer = Math.max(0, chest.shakeTimer - dt);
+          chest.group.rotation.z = Math.sin(chest.shakeTimer * 48) * 0.16;
+        } else {
+          chest.group.rotation.z = 0;
+        }
       }
     }
 

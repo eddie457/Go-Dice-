@@ -92,14 +92,25 @@ const resultTitle = $<HTMLHeadingElement>('result-title');
 const resultSubtitle = $<HTMLParagraphElement>('result-subtitle');
 const btnResultNext = $<HTMLButtonElement>('btn-result-next');
 
-// Settings DOM
+// Settings & Version DOM
 const optBgm = $<HTMLInputElement>('opt-bgm');
 const optSfx = $<HTMLInputElement>('opt-sfx');
 const optDpad = $<HTMLInputElement>('opt-dpad');
 const optHaptics = $<HTMLInputElement>('opt-haptics');
+const appVersionBadge = $<HTMLSpanElement>('app-version-badge');
+const settingsVersion = $<HTMLParagraphElement>('settings-version');
 
-// Render static title emblem
+// Tutorial DOM
+const tutorialBanner = $<HTMLDivElement>('tutorial-banner');
+const tutorialTitle = $<HTMLSpanElement>('tutorial-title');
+const tutorialDots = $<HTMLSpanElement>('tutorial-dots');
+const tutorialDesc = $<HTMLParagraphElement>('tutorial-desc');
+const btnSkipTutorial = $<HTMLButtonElement>('btn-skip-tutorial');
+
+// Render static title emblem & version
 menuEmblemDie.innerHTML = renderDiceSvg(6, true);
+appVersionBadge.textContent = `v${__APP_VERSION__}`;
+settingsVersion.textContent = `Go! Dice! v${__APP_VERSION__}`;
 
 function renderBattleResultAnimation(res: BattleRollResult): void {
   battleDieDisplay.classList.remove('rolling');
@@ -161,14 +172,15 @@ function renderLevelSelect(): void {
     const starsStr = rec?.cleared
       ? '★'.repeat(rec.stars) + '☆'.repeat(3 - rec.stars)
       : '☆☆☆';
-    const bestStr = rec?.bestSteps ? `最佳 ${rec.bestSteps} 步` : '尚未通關';
+    const bestStr = rec?.bestSteps ? `最佳 ${rec.bestSteps} 步` : lvl.isTutorial ? '新手示範' : '尚未通關';
+    const heading = lvl.isTutorial ? `教學 · ${lvl.name}` : `第 ${lvl.id} 關 · ${lvl.name}`;
 
     const btn = document.createElement('button');
     btn.className = 'level-card';
     btn.id = `level-pick-${lvl.id}`;
     btn.innerHTML = `
       <div>
-        <h3>第 ${lvl.id} 關 · ${lvl.name}</h3>
+        <h3>${heading}</h3>
         <p>${lvl.subtitle}</p>
       </div>
       <div class="level-meta">
@@ -198,18 +210,44 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
   hudLayer.classList.toggle('hidden', hud.screen === 'menu');
   modalPause.classList.toggle('hidden', hud.screen !== 'paused');
 
+  // Tutorial banner
+  if (hud.tutorial?.active && !hud.battle) {
+    tutorialBanner.classList.remove('hidden');
+    tutorialBanner.classList.toggle('completed', hud.tutorial.completedAll);
+    tutorialTitle.textContent = hud.tutorial.title;
+    tutorialDesc.textContent = hud.tutorial.instruction;
+    const dots: string[] = [];
+    for (let i = 0; i < hud.tutorial.totalSteps; i++) {
+      const cls =
+        i < hud.tutorial.stepIndex
+          ? 'tutorial-dot done'
+          : i === hud.tutorial.stepIndex
+            ? 'tutorial-dot current'
+            : 'tutorial-dot';
+      dots.push(`<span class="${cls}"></span>`);
+    }
+    tutorialDots.innerHTML = dots.join('');
+  } else {
+    tutorialBanner.classList.add('hidden');
+  }
+
   // Top HUD bars
   const hpPct = Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100));
   hudHpFill.style.width = `${hpPct}%`;
   hudHpText.textContent = String(hud.hp);
   hudLifeText.textContent = String(hud.lives);
 
+  hudObjPill.classList.remove('unlocked', 'boss-ready');
   if (hud.portalUnlocked) {
     hudObjText.textContent = '✨ 傳送門已開啟！';
     hudObjPill.classList.add('unlocked');
+  } else if (hud.hasSealedBoss && !hud.bossSealBroken) {
+    hudObjText.textContent = `🔒 封印守衛 ${hud.guardiansDefeated}/${hud.guardiansTotal}`;
+  } else if (hud.hasSealedBoss && hud.bossSealBroken) {
+    hudObjText.textContent = '⚔ 討伐紅龍骰王';
+    hudObjPill.classList.add('boss-ready');
   } else {
     hudObjText.textContent = `守衛 ${hud.monstersDefeated}/${hud.monstersTotal}`;
-    hudObjPill.classList.remove('unlocked');
   }
 
   const totalItems = hud.inventory.heal + hud.inventory.lucky6 + hud.inventory.shield;
@@ -235,7 +273,9 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
   btnBagHeal.disabled = hud.inventory.heal <= 0 || hud.hp >= hud.maxHp;
 
   // Pause label
-  pauseLevelLabel.textContent = `第 ${hud.levelId} 關 · ${hud.levelName}`;
+  pauseLevelLabel.textContent = hud.isTutorial
+    ? `教學關卡 · ${hud.levelName}`
+    : `第 ${hud.levelId} 關 · ${hud.levelName}`;
 
   // Battle modal
   if (hud.battle) {
@@ -279,8 +319,13 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
     if (hud.screen === 'victory') {
       resultStars.textContent = '★'.repeat(hud.resultStars) + '☆'.repeat(3 - hud.resultStars);
       resultStars.classList.remove('hidden');
-      resultTitle.textContent = hud.isFinalVictory ? '恭喜全破《Go! Dice!》！' : `第 ${hud.levelId} 關 通關！`;
+      resultTitle.textContent = hud.isTutorial
+        ? '新手教學完成！'
+        : hud.isFinalVictory
+          ? '恭喜全破《Go! Dice!》！'
+          : `第 ${hud.levelId} 關 通關！`;
       resultSubtitle.textContent = `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}`;
+      btnResultNext.textContent = hud.isTutorial ? '進入第 1 關' : '前往下一關';
       btnResultNext.classList.toggle('hidden', hud.isFinalVictory);
     } else {
       resultStars.classList.add('hidden');
@@ -299,7 +344,11 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
 window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
 
 $('btn-play').addEventListener('click', () => {
-  engine.startGame(engine.saveData.unlockedLevel);
+  engine.startGame();
+});
+
+btnSkipTutorial.addEventListener('click', () => {
+  engine.skipTutorial();
 });
 
 $('btn-levels').addEventListener('click', () => {
@@ -347,6 +396,7 @@ $('btn-camera').addEventListener('click', () => {
   saveSettings(settings);
   engine.setCameraPreset(settings.cameraPreset);
   engine.resetCamera();
+  engine.markCameraTutorialUsed();
   updateDpadPreviews();
 });
 

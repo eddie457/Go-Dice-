@@ -18,6 +18,8 @@ export interface MovingPlatformDef {
   period: number; // full cycle seconds
   pauseAtEnds: number;
   kind: 'ferry' | 'elevator';
+  /** If true, stays locked at `from` until all non-boss guardians in the level are defeated */
+  requiresGuardiansCleared?: boolean;
 }
 
 export interface MonsterDef {
@@ -29,6 +31,13 @@ export interface MonsterDef {
   hp: number;
   damage: number;
   kind: 'slime' | 'golem' | 'knight' | 'boss';
+  /** If true, protected by an impenetrable seal until all non-boss guardians are defeated */
+  sealedUntilGuardiansCleared?: boolean;
+}
+
+export interface ChestRequirement {
+  op: '>=' | '==';
+  value: number;
 }
 
 export interface ChestDef {
@@ -37,6 +46,7 @@ export interface ChestDef {
   y: number;
   z: number;
   item: ItemType;
+  requirement: ChestRequirement;
 }
 
 export interface TrapDef {
@@ -45,7 +55,7 @@ export interface TrapDef {
   y: number;
   z: number;
   damage: number;
-  period: number; // toggles active / safe rhythmically
+  period: number;
   phase?: number;
 }
 
@@ -62,6 +72,7 @@ export interface LevelDef {
   name: string;
   subtitle: string;
   theme: ThemeType;
+  isTutorial?: boolean;
   start: [number, number, number];
   portal: [number, number, number];
   parSteps: number;
@@ -104,6 +115,7 @@ export interface LevelRecord {
 
 export interface SaveData {
   unlockedLevel: number;
+  tutorialDone: boolean;
   records: Record<number, LevelRecord>;
 }
 
@@ -122,10 +134,20 @@ export interface ActiveBattle {
   isRolling: boolean;
 }
 
+export interface TutorialStatus {
+  active: boolean;
+  stepIndex: number; // 0..3
+  totalSteps: number;
+  title: string;
+  instruction: string;
+  completedAll: boolean;
+}
+
 export interface HudSnapshot {
   screen: 'menu' | 'playing' | 'paused' | 'victory' | 'gameover';
   levelId: number;
   levelName: string;
+  isTutorial: boolean;
   hp: number;
   maxHp: number;
   lives: number;
@@ -133,6 +155,10 @@ export interface HudSnapshot {
   steps: number;
   monstersDefeated: number;
   monstersTotal: number;
+  guardiansDefeated: number;
+  guardiansTotal: number;
+  hasSealedBoss: boolean;
+  bossSealBroken: boolean;
   chestsOpened: number;
   chestsTotal: number;
   portalUnlocked: boolean;
@@ -140,6 +166,7 @@ export interface HudSnapshot {
   rollPreviews: Record<'up' | 'down' | 'left' | 'right', number>;
   inventory: Inventory;
   battle: ActiveBattle | null;
+  tutorial: TutorialStatus | null;
   toast: string | null;
   resultStars: number;
   isFinalVictory: boolean;

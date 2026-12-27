@@ -13,7 +13,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 export const DEFAULT_SAVE: SaveData = {
   unlockedLevel: 1,
+  tutorialDone: false,
   records: {
+    0: { cleared: false, stars: 0, bestSteps: null },
     1: { cleared: false, stars: 0, bestSteps: null },
     2: { cleared: false, stars: 0, bestSteps: null },
     3: { cleared: false, stars: 0, bestSteps: null },
@@ -45,7 +47,9 @@ export function loadSaveData(): SaveData {
     const parsed = JSON.parse(raw) as Partial<SaveData>;
     return {
       unlockedLevel: Math.max(1, Math.min(3, parsed.unlockedLevel ?? 1)),
+      tutorialDone: Boolean(parsed.tutorialDone ?? false),
       records: {
+        0: { ...DEFAULT_SAVE.records[0], ...(parsed.records?.[0] ?? {}) },
         1: { ...DEFAULT_SAVE.records[1], ...(parsed.records?.[1] ?? {}) },
         2: { ...DEFAULT_SAVE.records[2], ...(parsed.records?.[2] ?? {}) },
         3: { ...DEFAULT_SAVE.records[3], ...(parsed.records?.[3] ?? {}) },
