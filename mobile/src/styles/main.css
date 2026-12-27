@@ -809,23 +809,81 @@ body {
 }
 
 .battle-stage {
-  background: var(--surface-warm);
+  background: radial-gradient(circle at 50% 72%, #faf4e6 0%, var(--surface-warm) 78%);
   border-radius: 18px;
-  padding: 18px 14px;
+  padding: 58px 14px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
+  overflow: visible;
 }
 
 .battle-die-display {
-  width: 92px;
-  height: 92px;
-  filter: drop-shadow(0 8px 14px rgba(24, 38, 56, 0.18));
+  width: 112px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
 }
 
-.battle-die-display.rolling {
-  animation: diceShake 0.28s ease-in-out;
+.b3d-scene {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  perspective: 520px;
+}
+
+.b3d-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  width: 72px;
+  height: 20px;
+  margin-left: -36px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(22, 34, 48, 0.72) 0%, rgba(22, 34, 48, 0) 72%);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.b3d-mover {
+  width: 82px;
+  height: 82px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.b3d-cube {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.b3d-face {
+  position: absolute;
+  inset: 0;
+  width: 82px;
+  height: 82px;
+  border-radius: 16px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: inset 0 0 8px rgba(90, 72, 48, 0.14);
+}
+
+.b3d-f1 { transform: rotateY(0deg) translateZ(41px); }
+.b3d-f6 { transform: rotateY(180deg) translateZ(41px); }
+.b3d-f3 { transform: rotateY(90deg) translateZ(41px); }
+.b3d-f4 { transform: rotateY(-90deg) translateZ(41px); }
+.b3d-f2 { transform: rotateX(90deg) translateZ(41px); }
+.b3d-f5 { transform: rotateX(-90deg) translateZ(41px); }
+
+.battle-die-display.is-crit .b3d-cube {
+  filter: drop-shadow(0 0 14px rgba(242, 169, 34, 0.75));
 }
 
 .battle-log {

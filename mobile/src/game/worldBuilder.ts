@@ -706,28 +706,32 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
   water.receiveShadow = true;
   root.add(water);
 
-  // Soft stylized drifting clouds
+  // Soft stylized drifting clouds on distant outer-ring orbits (never cross islands or block camera)
   const clouds: THREE.Group[] = [];
   const cloudMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.95,
     flatShading: true,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.84,
   });
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 12; i++) {
     const cg = new THREE.Group();
     const puffs = 3 + (i % 3);
     for (let p = 0; p < puffs; p++) {
-      const r = 1.4 + ((i + p) % 3) * 0.55;
+      const r = 1.6 + ((i + p) % 3) * 0.65;
       const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), cloudMat);
-      puff.position.set((p - 1) * 1.35, (p % 2) * 0.4, (p % 2 === 0 ? 0.3 : -0.3));
-      puff.scale.set(1.2, 0.72, 1.0);
+      puff.position.set((p - 1) * 1.5, (p % 2) * 0.42, p % 2 === 0 ? 0.35 : -0.35);
+      puff.scale.set(1.25, 0.68, 1.0);
       cg.add(puff);
     }
-    const angle = (i / 10) * Math.PI * 2;
-    const dist = 26 + (i % 3) * 12;
-    cg.position.set(Math.cos(angle) * dist, 9 + (i % 4) * 2.5, Math.sin(angle) * dist);
+    const angle = (i / 12) * Math.PI * 2 + (i % 2) * 0.18;
+    const isHighLayer = i % 3 === 0;
+    const radius = isHighLayer ? 52 + (i % 3) * 8 : 42 + (i % 4) * 7;
+    const y = isHighLayer ? 26 + (i % 2) * 4 : -1.8 + (i % 3) * 1.1;
+    const angularSpeed = (isHighLayer ? 0.012 : 0.018) * (i % 2 === 0 ? 1 : -1);
+    cg.userData = { angle, radius, baseY: y, angularSpeed };
+    cg.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
     root.add(cg);
     clouds.push(cg);
   }

@@ -99,20 +99,33 @@ class AudioService {
   }
 
   playDiceStep(): void {
+    this.playDiceBounce(1);
+  }
+
+  playDiceToss(): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
+    // Playful rapid hand-shake rattle as die launches upward
+    this.tone(420 + Math.random() * 60, 0.045, 'triangle', 0.16, 0);
+    this.tone(540 + Math.random() * 70, 0.05, 'triangle', 0.14, 0.055);
+  }
+
+  playDiceBounce(strength = 1): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const clamped = Math.max(0.25, Math.min(1.2, strength));
     const now = ctx.currentTime;
-    // Crisp wooden dice clack
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(280 + Math.random() * 60, now);
-    osc.frequency.exponentialRampToValueAtTime(95, now + 0.07);
-    gain.gain.setValueAtTime(this.sfxVolume * 0.32, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    const baseFreq = 260 + (1 - clamped) * 140 + Math.random() * 50;
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(92, now + 0.065);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.34 * clamped, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.085);
+    osc.stop(now + 0.08);
   }
 
   playChestOpen(): void {

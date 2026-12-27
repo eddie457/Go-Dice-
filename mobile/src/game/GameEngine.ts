@@ -573,9 +573,10 @@ export class GameEngine {
   }
 
   /**
-   * Battle Action: Roll attack dice!
+   * Battle Action Step 1: Lock controls and determine the dice roll outcome
+   * so the 3D battle die can toss, bounce, and settle onto the rolled face.
    */
-  performBattleRoll(): BattleRollResult | null {
+  beginBattleRoll(): { rolled: number; isCrit: boolean } | null {
     if (!this.activeBattle || this.activeBattle.isRolling || !this.activeMonsterRef) return null;
 
     this.activeBattle.isRolling = true;
@@ -584,12 +585,23 @@ export class GameEngine {
 
     const rolled = isLucky ? 6 : Math.floor(Math.random() * 6) + 1;
     const isCrit = rolled === 6;
-    const damageDealt = isCrit ? rolled + 2 : rolled;
 
+    this.emitHud();
+    return { rolled, isCrit };
+  }
+
+  /**
+   * Battle Action Step 2: Called once the 3D battle dice has bounced and settled.
+   * Applies damage, counterattack, and brief victory beat before closing battle UI.
+   */
+  resolveBattleRoll(rolled: number, isCrit: boolean): BattleRollResult | null {
+    if (!this.activeBattle || !this.activeMonsterRef) return null;
+
+    const damageDealt = isCrit ? rolled + 2 : rolled;
     this.activeBattle.turnCount++;
     this.activeBattle.enemyHp = Math.max(0, this.activeBattle.enemyHp - damageDealt);
     this.activeMonsterRef.hp = this.activeBattle.enemyHp;
-    this.activeMonsterRef.hitFlash = 0.25;
+    this.activeMonsterRef.hitFlash = 0.3;
 
     audio.playHit(isCrit);
     if (isCrit) {
@@ -604,7 +616,14 @@ export class GameEngine {
     let playerDefeated = false;
 
     if (enemyDefeated) {
-      this.defeatActiveMonster();
+      // Keep battle modal visible for a short beat so player sees the settled dice & 0 HP bar
+      const defeatedId = this.activeBattle.monsterId;
+      window.setTimeout(() => {
+        if (this.activeBattle?.monsterId === defeatedId) {
+          this.defeatActiveMonster();
+          this.emitHud();
+        }
+      }, 680);
     } else {
       if (this.activeBattle.shieldTurns > 0) {
         this.activeBattle.shieldTurns--;
@@ -617,10 +636,9 @@ export class GameEngine {
           this.handlePlayerDeath();
         }
       }
-    }
-
-    if (this.activeBattle) {
-      this.activeBattle.isRolling = false;
+      if (this.activeBattle) {
+        this.activeBattle.isRolling = false;
+      }
     }
 
     const res: BattleRollResult = {
@@ -1155,11 +1173,22 @@ export class GameEngine {
     }
     pos.needsUpdate = true;
 
-    // 2. Drifting sky clouds
+    // 2. Drifting sky clouds along distant outer-ring orbits (never obstruct view)
     for (let i = 0; i < this.world.clouds.length; i++) {
       const c = this.world.clouds[i];
-      c.position.x += dt * (0.45 + (i % 3) * 0.18);
-      if (c.position.x > 55) c.position.x = -55;
+      const u = c.userData as {
+        angle?: number;
+        radius?: number;
+        baseY?: number;
+        angularSpeed?: number;
+      };
+      if (u.radius !== undefined && u.angle !== undefined && u.angularSpeed !== undefined) {
+        u.angle += dt * u.angularSpeed;
+        c.position.x = Math.cos(u.angle) * u.radius;
+        c.position.z = Math.sin(u.angle) * u.radius;
+        c.position.y = (u.baseY ?? 0) + Math.sin(this.time * 0.6 + i) * 0.35;
+        c.rotation.y = -u.angle;
+      }
     }
 
     // 3. Moving platforms & elevators (smooth dwell at endpoints; stay stationary while locked)

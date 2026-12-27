@@ -6,6 +6,7 @@ import { LEVELS } from './game/levels';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/storage';
 import type { GameSettings, HudSnapshot, ItemType } from './types';
+import { BattleDice3D } from './ui/battleDice3d';
 import { renderDiceSvg } from './ui/diceSvg';
 import { attachInputControls } from './ui/touchControls';
 
@@ -112,22 +113,19 @@ menuEmblemDie.innerHTML = renderDiceSvg(6, true);
 appVersionBadge.textContent = `v${__APP_VERSION__}`;
 settingsVersion.textContent = `Go! Dice! v${__APP_VERSION__}`;
 
-function renderBattleResultAnimation(res: BattleRollResult): void {
-  battleDieDisplay.classList.remove('rolling');
-  void battleDieDisplay.offsetWidth;
-  battleDieDisplay.classList.add('rolling');
-  battleDieDisplay.innerHTML = renderDiceSvg(res.rolled, res.isCrit);
+const battleDice3d = new BattleDice3D(battleDieDisplay);
 
+function renderBattleResultAnimation(res: BattleRollResult): void {
   if (res.enemyDefeated) {
     battleLog.textContent = res.isCrit
-      ? `擲出 6 點暴擊！造成 ${res.damageDealt} 傷害，成功擊敗敵人！`
-      : `擲出 ${res.rolled} 點，造成 ${res.damageDealt} 傷害，成功擊敗敵人！`;
+      ? `⚡ 擲出 6 點暴擊！造成 ${res.damageDealt} 傷害，成功擊敗敵人！`
+      : `🎲 擲出 ${res.rolled} 點，造成 ${res.damageDealt} 傷害，成功擊敗敵人！`;
   } else if (res.shieldBlocked) {
-    battleLog.textContent = `造成 ${res.damageDealt} 傷害！🛡 鐵壁護盾完全格擋反擊！`;
+    battleLog.textContent = `擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害！🛡 鐵壁護盾完全格擋反擊！`;
   } else {
     battleLog.textContent = res.isCrit
-      ? `擲出 6 點暴擊造成 ${res.damageDealt} 傷害！敵人反擊 -${res.enemyCounterDamage} HP`
-      : `擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，敵人反擊 -${res.enemyCounterDamage} HP`;
+      ? `⚡ 擲出 6 點暴擊造成 ${res.damageDealt} 傷害！敵人反擊 -${res.enemyCounterDamage} HP`
+      : `🎲 擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，敵人反擊 -${res.enemyCounterDamage} HP`;
   }
 }
 
@@ -291,7 +289,7 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
     battlePlayerHpText.textContent = `${hud.hp} / ${hud.maxHp}`;
 
     if (prevBattleId !== b.monsterId) {
-      battleDieDisplay.innerHTML = renderDiceSvg(b.ambushDice, b.isCritAmbush);
+      battleDice3d.setFaceInstant(b.ambushDice, b.isCritAmbush);
       battleAmbushBanner.textContent = b.isCritAmbush
         ? `⚡ 頂面 6 點先手暴擊！開場已造成 ${b.ambushDice + 3} 傷害！`
         : `🎲 翻滾先手 ${b.ambushDice} 點！開場已造成 ${b.ambushDice} 傷害`;
@@ -306,10 +304,17 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
     biHealCnt.textContent = String(hud.inventory.heal);
     biLucky6Cnt.textContent = String(hud.inventory.lucky6);
     biShieldCnt.textContent = String(hud.inventory.shield);
-    btnBattleHeal.disabled = hud.inventory.heal <= 0 || hud.hp >= hud.maxHp;
-    btnBattleLucky6.disabled = hud.inventory.lucky6 <= 0 || b.lucky6Armed;
-    btnBattleShield.disabled = hud.inventory.shield <= 0;
+    btnBattleHeal.disabled = b.isRolling || hud.inventory.heal <= 0 || hud.hp >= hud.maxHp;
+    btnBattleLucky6.disabled = b.isRolling || hud.inventory.lucky6 <= 0 || b.lucky6Armed;
+    btnBattleShield.disabled = b.isRolling || hud.inventory.shield <= 0;
+    btnBattleRoll.disabled = b.isRolling;
+    btnBattleRoll.textContent = b.isRolling
+      ? b.enemyHp <= 0
+        ? '勝利！'
+        : '骰子翻滾中⋯'
+      : '擲骰攻擊';
   } else {
+    battleDice3d.cancel();
     modalBattle.classList.add('hidden');
   }
 
@@ -423,18 +428,23 @@ document.querySelectorAll<HTMLButtonElement>('.dpad-btn').forEach((btn) => {
 });
 
 // Battle Roll & Items
-const triggerBattleRoll = () => {
-  if (!latestHud?.battle || battleLock) return;
+const triggerBattleRoll = async () => {
+  if (!latestHud?.battle || battleLock || latestHud.battle.isRolling) return;
+  const roll = engine.beginBattleRoll();
+  if (!roll) return;
   battleLock = true;
-  btnBattleRoll.disabled = true;
-  engine.performBattleRoll();
-  window.setTimeout(() => {
+  battleLog.textContent = '骰子拋出翻滾中⋯';
+  try {
+    await battleDice3d.animateToss(roll.rolled, roll.isCrit);
+    engine.resolveBattleRoll(roll.rolled, roll.isCrit);
+  } finally {
     battleLock = false;
-    btnBattleRoll.disabled = false;
-  }, 260);
+  }
 };
 
-btnBattleRoll.addEventListener('click', triggerBattleRoll);
+btnBattleRoll.addEventListener('click', () => {
+  void triggerBattleRoll();
+});
 
 ([btnBattleHeal, btnBattleLucky6, btnBattleShield] as HTMLButtonElement[]).forEach((btn) => {
   btn.addEventListener('click', () => {
