@@ -1,7 +1,7 @@
-import type { GameSettings, SaveData } from '../types';
+import type { GameSettings, LevelRecord, SaveData } from '../types';
 
 const SETTINGS_KEY = 'godice_ios_settings_v2';
-const SAVE_KEY = 'godice_ios_save_v2';
+const SAVE_KEY = 'godice_ios_save_v3';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   bgmVolume: 0.45,
@@ -11,15 +11,18 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cameraPreset: 'iso',
 };
 
+function createDefaultRecords(): Record<number, LevelRecord> {
+  const recs: Record<number, LevelRecord> = {};
+  for (let id = 0; id <= 9; id++) {
+    recs[id] = { cleared: false, stars: 0, bestSteps: null };
+  }
+  return recs;
+}
+
 export const DEFAULT_SAVE: SaveData = {
-  unlockedLevel: 1,
+  unlockedLevel: 9, // Free-play testing mode: all 9 stages open
   tutorialDone: false,
-  records: {
-    0: { cleared: false, stars: 0, bestSteps: null },
-    1: { cleared: false, stars: 0, bestSteps: null },
-    2: { cleared: false, stars: 0, bestSteps: null },
-    3: { cleared: false, stars: 0, bestSteps: null },
-  },
+  records: createDefaultRecords(),
 };
 
 export function loadSettings(): GameSettings {
@@ -43,17 +46,29 @@ export function saveSettings(settings: GameSettings): void {
 export function loadSaveData(): SaveData {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return structuredClone(DEFAULT_SAVE);
+    if (!raw) {
+      // Carry over tutorialDone from v2 if present
+      const legacy = localStorage.getItem('godice_ios_save_v2');
+      if (legacy) {
+        const parsedOld = JSON.parse(legacy) as Partial<SaveData>;
+        return {
+          ...structuredClone(DEFAULT_SAVE),
+          tutorialDone: Boolean(parsedOld.tutorialDone ?? false),
+        };
+      }
+      return structuredClone(DEFAULT_SAVE);
+    }
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const mergedRecords = createDefaultRecords();
+    for (let id = 0; id <= 9; id++) {
+      if (parsed.records?.[id]) {
+        mergedRecords[id] = { ...mergedRecords[id], ...parsed.records[id] };
+      }
+    }
     return {
-      unlockedLevel: Math.max(1, Math.min(3, parsed.unlockedLevel ?? 1)),
+      unlockedLevel: Math.max(1, Math.min(9, parsed.unlockedLevel ?? 9)),
       tutorialDone: Boolean(parsed.tutorialDone ?? false),
-      records: {
-        0: { ...DEFAULT_SAVE.records[0], ...(parsed.records?.[0] ?? {}) },
-        1: { ...DEFAULT_SAVE.records[1], ...(parsed.records?.[1] ?? {}) },
-        2: { ...DEFAULT_SAVE.records[2], ...(parsed.records?.[2] ?? {}) },
-        3: { ...DEFAULT_SAVE.records[3], ...(parsed.records?.[3] ?? {}) },
-      },
+      records: mergedRecords,
     };
   } catch {
     return structuredClone(DEFAULT_SAVE);

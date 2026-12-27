@@ -1,6 +1,14 @@
-export type ThemeType = 'meadow' | 'sunset' | 'citadel';
+export type ThemeType = 'meadow' | 'sunset' | 'sky' | 'dungeon';
 
 export type ItemType = 'heal' | 'lucky6' | 'shield';
+
+export interface WorldInfo {
+  id: 1 | 2 | 3;
+  name: string;
+  icon: string;
+  subtitle: string;
+  accent: string;
+}
 
 export interface TileRect {
   x: number;
@@ -8,7 +16,7 @@ export interface TileRect {
   w: number;
   d: number;
   y?: number;
-  style?: 'grass' | 'stone' | 'sand' | 'marble' | 'boss';
+  style?: 'grass' | 'stone' | 'sand' | 'marble' | 'boss' | 'obsidian';
 }
 
 export interface MovingPlatformDef {
@@ -72,6 +80,8 @@ export interface PropDef {
 
 export interface LevelDef {
   id: number;
+  world: 0 | 1 | 2 | 3;
+  stageCode: string; // e.g. '教學', '1-1', '2-3', '3-3'
   name: string;
   subtitle: string;
   theme: ThemeType;
@@ -149,8 +159,11 @@ export interface TutorialStatus {
 export interface HudSnapshot {
   screen: 'menu' | 'playing' | 'paused' | 'victory' | 'gameover';
   levelId: number;
+  worldId: 0 | 1 | 2 | 3;
+  stageCode: string;
   levelName: string;
   isTutorial: boolean;
+  nextIsSameWorld: boolean;
   hp: number;
   maxHp: number;
   lives: number;
@@ -162,6 +175,7 @@ export interface HudSnapshot {
   guardiansTotal: number;
   hasSealedBoss: boolean;
   bossSealBroken: boolean;
+  bossName: string | null;
   chestsOpened: number;
   chestsTotal: number;
   portalUnlocked: boolean;

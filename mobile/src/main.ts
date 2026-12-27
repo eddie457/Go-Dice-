@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import './styles/main.css';
 import { GameEngine, type BattleRollResult, type TrapHitEvent } from './game/GameEngine';
-import { LEVELS } from './game/levels';
+import { LEVELS, WORLDS } from './game/levels';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/storage';
 import type { GameSettings, HudSnapshot, ItemType } from './types';
@@ -25,6 +25,7 @@ if (Capacitor.isNativePlatform()) {
 let settings: GameSettings = loadSettings();
 let latestHud: HudSnapshot | null = null;
 let battleLock = false;
+let activeWorldTab: 1 | 2 | 3 = 1;
 
 // DOM references
 const canvasContainer = $<HTMLDivElement>('canvas-container');
@@ -185,22 +186,65 @@ function updateDpadPreviews(
 }
 
 function renderLevelSelect(): void {
+  const tabsEl = $<HTMLDivElement>('world-tabs');
+  const bannerEl = $<HTMLDivElement>('world-banner');
   const list = $<HTMLDivElement>('level-list');
+  const tutStatus = $<HTMLSpanElement>('tutorial-replay-status');
+
+  tutStatus.textContent = engine.saveData.tutorialDone ? '已完成 · 重溫操作 ▸' : '30秒新手教學 ▸';
+
+  tabsEl.innerHTML = '';
+  for (const world of WORLDS) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.id = `world-tab-${world.id}`;
+    tab.className = `world-tab${world.id === activeWorldTab ? ' active' : ''}`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(world.id === activeWorldTab));
+    tab.style.setProperty('--tab-accent', world.accent);
+    tab.innerHTML = `
+      <span class="world-tab-icon">${world.icon}</span>
+      <span class="world-tab-name">${world.name}</span>
+    `;
+    tab.addEventListener('click', () => {
+      if (activeWorldTab === world.id) return;
+      audio.playClick();
+      activeWorldTab = world.id;
+      renderLevelSelect();
+    });
+    tabsEl.appendChild(tab);
+  }
+
+  const activeWorld = WORLDS.find((w) => w.id === activeWorldTab) ?? WORLDS[0];
+  const worldLevels = LEVELS.filter((lvl) => lvl.world === activeWorld.id);
+  const earnedStars = worldLevels.reduce(
+    (sum, lvl) => sum + (engine.saveData.records[lvl.id]?.stars ?? 0),
+    0
+  );
+  const maxStars = worldLevels.length * 3;
+  bannerEl.innerHTML = `
+    <span class="world-banner-sub">${activeWorld.subtitle}</span>
+    <span class="world-banner-stars">★ ${earnedStars}/${maxStars}</span>
+  `;
+
   list.innerHTML = '';
-  for (const lvl of LEVELS) {
+  for (const lvl of worldLevels) {
     const rec = engine.saveData.records[lvl.id];
     const starsStr = rec?.cleared
       ? '★'.repeat(rec.stars) + '☆'.repeat(3 - rec.stars)
       : '☆☆☆';
-    const bestStr = rec?.bestSteps ? `最佳 ${rec.bestSteps} 步` : lvl.isTutorial ? '新手示範' : '尚未通關';
-    const heading = lvl.isTutorial ? `教學 · ${lvl.name}` : `第 ${lvl.id} 關 · ${lvl.name}`;
+    const bestStr = rec?.bestSteps ? `最佳 ${rec.bestSteps} 步` : '尚未通關';
+    const isBossStage = lvl.monsters.some((m) => m.kind === 'boss');
 
     const btn = document.createElement('button');
     btn.className = 'level-card';
     btn.id = `level-pick-${lvl.id}`;
     btn.innerHTML = `
       <div>
-        <h3>${heading}</h3>
+        <div class="level-title-row">
+          <span class="stage-badge${isBossStage ? ' is-boss' : ''}">${lvl.stageCode}</span>
+          <h3>${lvl.name}</h3>
+        </div>
         <p>${lvl.subtitle}</p>
       </div>
       <div class="level-meta">
@@ -264,7 +308,7 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
   } else if (hud.hasSealedBoss && !hud.bossSealBroken) {
     hudObjText.textContent = `🔒 封印守衛 ${hud.guardiansDefeated}/${hud.guardiansTotal}`;
   } else if (hud.hasSealedBoss && hud.bossSealBroken) {
-    hudObjText.textContent = '⚔ 討伐紅龍骰王';
+    hudObjText.textContent = `⚔ 討伐${hud.bossName ?? '關底首領'}`;
     hudObjPill.classList.add('boss-ready');
   } else {
     hudObjText.textContent = `守衛 ${hud.monstersDefeated}/${hud.monstersTotal}`;
@@ -295,13 +339,13 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
   // Pause label
   pauseLevelLabel.textContent = hud.isTutorial
     ? `教學關卡 · ${hud.levelName}`
-    : `第 ${hud.levelId} 關 · ${hud.levelName}`;
+    : `${hud.stageCode} · ${hud.levelName}`;
 
   // Battle modal
   if (hud.battle) {
     const b = hud.battle;
     modalBattle.classList.remove('hidden');
-    battleEnemyBadge.textContent = b.kind === 'boss' ? '最終 BOSS' : '關卡守衛';
+    battleEnemyBadge.textContent = b.kind === 'boss' ? '世界 BOSS' : '關卡守衛';
     battleEnemyBadge.classList.toggle('is-boss', b.kind === 'boss');
     battleEnemyName.textContent = b.name;
     battleEnemyHpFill.style.width = `${Math.max(0, (b.enemyHp / b.enemyMaxHp) * 100)}%`;
@@ -349,10 +393,16 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
       resultTitle.textContent = hud.isTutorial
         ? '新手教學完成！'
         : hud.isFinalVictory
-          ? '恭喜全破《Go! Dice!》！'
-          : `第 ${hud.levelId} 關 通關！`;
-      resultSubtitle.textContent = `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}`;
-      btnResultNext.textContent = hud.isTutorial ? '進入第 1 關' : '前往下一關';
+          ? '恭喜全破三大世界！'
+          : `${hud.stageCode} 通關！`;
+      resultSubtitle.textContent = hud.nextIsSameWorld
+        ? `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}（下一關延續道具並回血 +15 HP）`
+        : `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}`;
+      btnResultNext.textContent = hud.isTutorial
+        ? '進入 1-1'
+        : hud.nextIsSameWorld
+          ? '前往下一關（回血 +15）'
+          : '進入下一世界（滿血出發）';
       btnResultNext.classList.toggle('hidden', hud.isFinalVictory);
     } else {
       resultStars.classList.add('hidden');
@@ -378,8 +428,19 @@ btnSkipTutorial.addEventListener('click', () => {
   engine.skipTutorial();
 });
 
+$('btn-level-tutorial').addEventListener('click', () => {
+  audio.playClick();
+  modalLevels.classList.add('hidden');
+  engine.startGame(0);
+});
+
 $('btn-levels').addEventListener('click', () => {
   audio.playClick();
+  if (latestHud && latestHud.worldId >= 1 && latestHud.worldId <= 3) {
+    activeWorldTab = latestHud.worldId as 1 | 2 | 3;
+  } else {
+    activeWorldTab = 1;
+  }
   renderLevelSelect();
   modalLevels.classList.remove('hidden');
 });

@@ -16,6 +16,10 @@ export interface ThemePalette {
   hemiGround: number;
   cliff: number;
   cliffDeep: number;
+  waterEmissive?: number;
+  waterEmissiveIntensity?: number;
+  cloudColor?: number;
+  cloudOpacity?: number;
 }
 
 export const THEME_PALETTES: Record<ThemeType, ThemePalette> = {
@@ -45,18 +49,39 @@ export const THEME_PALETTES: Record<ThemeType, ThemePalette> = {
     cliff: 0x9c654d,
     cliffDeep: 0x693f32,
   },
-  citadel: {
-    skyTop: 0x294375,
-    skyHorizon: 0x8ea8d9,
-    fog: 0x7d97ca,
-    water: 0x1c345c,
-    waterHighlight: 0x5e82bf,
-    sunColor: 0xffeacc,
-    sunIntensity: 1.45,
-    hemiSky: 0xa8c3f5,
-    hemiGround: 0x4b4e6d,
-    cliff: 0x5c667d,
-    cliffDeep: 0x3b4254,
+  sky: {
+    skyTop: 0x3b8eea,
+    skyHorizon: 0xffe8c2,
+    fog: 0xdfeeff,
+    water: 0xe6f3ff,
+    waterHighlight: 0xffffff,
+    waterEmissive: 0x6ea8e0,
+    waterEmissiveIntensity: 0.22,
+    sunColor: 0xfff4d6,
+    sunIntensity: 1.65,
+    hemiSky: 0xd9edff,
+    hemiGround: 0x7a92b8,
+    cliff: 0x8e9cb5,
+    cliffDeep: 0x5d6b85,
+    cloudColor: 0xfffdf8,
+    cloudOpacity: 0.9,
+  },
+  dungeon: {
+    skyTop: 0x1a1026,
+    skyHorizon: 0x631f24,
+    fog: 0x36141d,
+    water: 0xd9381e,
+    waterHighlight: 0xff8c1a,
+    waterEmissive: 0xff4500,
+    waterEmissiveIntensity: 0.78,
+    sunColor: 0xffc896,
+    sunIntensity: 1.4,
+    hemiSky: 0xd68c7e,
+    hemiGround: 0x54221e,
+    cliff: 0x383242,
+    cliffDeep: 0x201b29,
+    cloudColor: 0x4a2c38,
+    cloudOpacity: 0.35,
   },
 };
 
@@ -864,11 +889,13 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
   }
   const waterMat = new THREE.MeshStandardMaterial({
     color: palette.water,
-    roughness: 0.28,
+    emissive: palette.waterEmissive ?? 0x000000,
+    emissiveIntensity: palette.waterEmissiveIntensity ?? 0,
+    roughness: level.theme === 'dungeon' ? 0.45 : 0.28,
     metalness: 0.12,
     flatShading: true,
     transparent: true,
-    opacity: 0.92,
+    opacity: level.theme === 'dungeon' ? 0.96 : 0.92,
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.position.y = -3.8;
@@ -878,11 +905,11 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
   // Soft stylized drifting clouds on distant outer-ring orbits (never cross islands or block camera)
   const clouds: THREE.Group[] = [];
   const cloudMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: palette.cloudColor ?? 0xffffff,
     roughness: 0.95,
     flatShading: true,
     transparent: true,
-    opacity: 0.84,
+    opacity: palette.cloudOpacity ?? 0.84,
   });
   for (let i = 0; i < 12; i++) {
     const cg = new THREE.Group();
@@ -922,6 +949,10 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
     marble: [
       new THREE.MeshStandardMaterial({ map: createTileTexture('#dfe6f2', '#bcc7db', '#9ba9c2'), roughness: 0.45 }),
       new THREE.MeshStandardMaterial({ map: createTileTexture('#eef3fc', '#cbd5e8', '#aab8d1'), roughness: 0.45 }),
+    ],
+    obsidian: [
+      new THREE.MeshStandardMaterial({ map: createTileTexture('#443f52', '#312c3d', '#645978'), roughness: 0.58 }),
+      new THREE.MeshStandardMaterial({ map: createTileTexture('#514b61', '#3b364a', '#75688c'), roughness: 0.58 }),
     ],
     boss: [
       new THREE.MeshStandardMaterial({ map: createTileTexture('#5c394a', '#452837', '#8f3f4e'), roughness: 0.55 }),
@@ -1035,7 +1066,12 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
 
     let lockBadge: THREE.Sprite | null = null;
     if (initiallyLocked) {
-      lockBadge = createFloatingBadge('🔒 光梯封印', '#5e1420', '#ffba42', '#fff7e6');
+      lockBadge = createFloatingBadge(
+        isElev ? '🔒 光梯封印' : '🔒 擺渡封印',
+        '#5e1420',
+        '#ffba42',
+        '#fff7e6'
+      );
       lockBadge.position.set(0, 1.3, 0);
       lockBadge.scale.set(1.75, 0.72, 1);
       group.add(lockBadge);

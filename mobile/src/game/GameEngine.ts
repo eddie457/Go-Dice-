@@ -288,7 +288,11 @@ export class GameEngine {
     return this.camYaw;
   }
 
-  loadLevel(levelId: number, targetScreen: HudSnapshot['screen'] = 'playing'): void {
+  loadLevel(
+    levelId: number,
+    targetScreen: HudSnapshot['screen'] = 'playing',
+    carryOver = false
+  ): void {
     const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
     this.currentLevel = def;
     this.screen = targetScreen;
@@ -311,7 +315,7 @@ export class GameEngine {
     this.world = buildLevelWorld(def);
     this.scene.add(this.world.root);
 
-    // Reset player state
+    // Reset transient player state
     this.gridPos.set(...def.start);
     this.preBattleGrid.copy(this.gridPos);
     this.faces = createInitialDiceFaces();
@@ -324,17 +328,25 @@ export class GameEngine {
     this.camShakeTimer = 0;
     this.activeBattle = null;
     this.activeMonsterRef = null;
-    this.hp = MAX_HP;
-    this.lives = MAX_LIVES;
     this.livesLostThisRun = 0;
     this.steps = 0;
     this.trapCooldown = 0;
     this.resultStars = 0;
     this.isFinalVictory = false;
     this.tutorialCameraUsed = false;
-    this.inventory = def.isTutorial
-      ? { heal: 0, lucky6: 1, shield: 0 }
-      : { heal: 1, lucky6: 1, shield: 1 };
+
+    let campfireHealed = 0;
+    if (carryOver && !def.isTutorial) {
+      const prevHp = this.hp;
+      this.hp = Math.min(MAX_HP, this.hp + 15);
+      campfireHealed = this.hp - prevHp;
+    } else {
+      this.hp = MAX_HP;
+      this.lives = MAX_LIVES;
+      this.inventory = def.isTutorial
+        ? { heal: 0, lucky6: 1, shield: 0 }
+        : { heal: 1, lucky6: 1, shield: 1 };
+    }
 
     this.diceMesh.quaternion.identity();
     this.diceMesh.scale.set(1, 1, 1);
@@ -350,8 +362,14 @@ export class GameEngine {
       audio.playBgm('game');
       if (def.isTutorial) {
         this.showToast('歡迎來到新手教學島！可隨時點上方跳過');
+      } else if (carryOver) {
+        if (campfireHealed > 0) {
+          this.showToast(`營火小歇 HP +${campfireHealed}！進入 ${def.stageCode} · ${def.name}`);
+        } else {
+          this.showToast(`延續道具進入 ${def.stageCode} · ${def.name}`);
+        }
       } else {
-        this.showToast(`第 ${def.id} 關：${def.name}`);
+        this.showToast(`${def.stageCode} · ${def.name}`);
       }
     }
 
@@ -366,8 +384,8 @@ export class GameEngine {
         ? levelId
         : !this.saveData.tutorialDone
           ? 0
-          : this.saveData.unlockedLevel;
-    this.loadLevel(id, 'playing');
+          : 1;
+    this.loadLevel(id, 'playing', false);
   }
 
   skipTutorial(): void {
@@ -375,7 +393,7 @@ export class GameEngine {
     audio.playClick();
     this.saveData.tutorialDone = true;
     persistSaveData(this.saveData);
-    this.loadLevel(1, 'playing');
+    this.loadLevel(1, 'playing', false);
   }
 
   returnToMenu(): void {
@@ -383,7 +401,7 @@ export class GameEngine {
     this.activeBattle = null;
     this.activeMonsterRef = null;
     const backdropId = this.currentLevel.isTutorial ? 1 : this.currentLevel.id;
-    this.loadLevel(backdropId, 'menu');
+    this.loadLevel(backdropId, 'menu', false);
   }
 
   pauseGame(): void {
@@ -402,14 +420,18 @@ export class GameEngine {
 
   restartLevel(): void {
     audio.playClick();
-    this.loadLevel(this.currentLevel.id, 'playing');
+    this.loadLevel(this.currentLevel.id, 'playing', false);
   }
 
   nextLevel(): void {
     audio.playClick();
     const maxId = LEVELS[LEVELS.length - 1].id;
-    const next = Math.min(maxId, this.currentLevel.id + 1);
-    this.loadLevel(next, 'playing');
+    const nextId = Math.min(maxId, this.currentLevel.id + 1);
+    const nextDef = LEVELS.find((l) => l.id === nextId);
+    const sameWorld = Boolean(
+      nextDef && !this.currentLevel.isTutorial && nextDef.world === this.currentLevel.world
+    );
+    this.loadLevel(nextId, 'playing', sameWorld);
   }
 
   /**
@@ -501,14 +523,14 @@ export class GameEngine {
 
     // 1. Check if boarding a docked moving platform / elevator
     let targetPlatform: BuiltPlatform | null = null;
-    let blockedByLockedPlatform = false;
+    let lockedPlatformKind: 'ferry' | 'elevator' | null = null;
     for (const plat of this.world.platforms) {
       if (plat === this.ridingPlatform) continue;
       const distXZ = Math.hypot(plat.currentGrid.x - tx, plat.currentGrid.z - tz);
       const distY = Math.abs(plat.currentGrid.y - ty);
       if (distXZ < 0.58 && distY < 0.45) {
         if (plat.locked) {
-          blockedByLockedPlatform = true;
+          lockedPlatformKind = plat.def.kind;
         } else {
           targetPlatform = plat;
         }
@@ -516,7 +538,7 @@ export class GameEngine {
       }
     }
 
-    if (blockedByLockedPlatform) {
+    if (lockedPlatformKind) {
       this.bumpAnim = {
         origin: this.diceGroup.position.clone(),
         dir: new THREE.Vector3(dx, 0, dz),
@@ -525,7 +547,8 @@ export class GameEngine {
       };
       void haptics.medium();
       const rem = this.getRemainingGuardiansCount();
-      this.showToast(`光梯封印中！請先擊敗下層守衛（剩餘 ${rem} 隻）`);
+      const label = lockedPlatformKind === 'elevator' ? '光梯' : '擺渡';
+      this.showToast(`${label}封印中！請先擊敗守衛（剩餘 ${rem} 隻）`);
       return;
     }
 
@@ -909,17 +932,19 @@ export class GameEngine {
     this.activeMonsterRef = null;
     void haptics.success();
 
-    // Check if clearing all lower guardians breaks elevator & Boss seal
+    // Check if clearing all guardians breaks sealed ferry/elevator & Boss barrier
     const remainingGuardians = this.getRemainingGuardiansCount();
     let justUnsealed = false;
+    let unsealedBossName = '';
     if (remainingGuardians === 0) {
       for (const plat of this.world.platforms) {
         if (plat.locked) {
           plat.locked = false;
           plat.phaseTime = 0;
-          plat.deckMat.color.setHex(0x6dd5fa);
-          plat.deckMat.emissive.setHex(0x1b6ea8);
-          plat.deckMat.emissiveIntensity = 0.65;
+          const isElev = plat.def.kind === 'elevator';
+          plat.deckMat.color.setHex(isElev ? 0x6dd5fa : 0xd49b54);
+          plat.deckMat.emissive.setHex(isElev ? 0x1b6ea8 : 0x3b2209);
+          plat.deckMat.emissiveIntensity = isElev ? 0.65 : 0.2;
           if (plat.lockBadge) plat.lockBadge.visible = false;
           this.spawnBurst(plat.group.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x6dd5fa, 20);
           justUnsealed = true;
@@ -928,6 +953,7 @@ export class GameEngine {
       for (const m of this.world.monsters) {
         if (m.sealed) {
           m.sealed = false;
+          unsealedBossName = m.def.name;
           if (m.sealMesh) m.sealMesh.visible = false;
           this.spawnBurst(m.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffc857, 26);
           justUnsealed = true;
@@ -948,9 +974,9 @@ export class GameEngine {
     } else if (justUnsealed) {
       audio.playPortalUnlock();
       void haptics.heavy();
-      this.showToast('⚡ 封印解除！光梯已啟動，上樓討伐紅龍骰王！');
+      this.showToast(`⚡ 封印解除！機關已啟動，討伐 ${unsealedBossName || '關底首領'}！`);
     } else if (remainingGuardians > 0 && this.world.monsters.some((m) => m.sealed)) {
-      this.showToast(`擊敗 ${mons.def.name}！還剩 ${remainingGuardians} 位下層守衛即可解封光梯`);
+      this.showToast(`擊敗 ${mons.def.name}！還剩 ${remainingGuardians} 位守衛即可解除封印`);
     } else {
       this.showToast(`擊敗 ${mons.def.name}！剩餘守衛：${remaining}`);
     }
@@ -1144,6 +1170,12 @@ export class GameEngine {
       : [];
     const hasSealedBoss = sealedBosses.length > 0;
     const bossSealBroken = hasSealedBoss && sealedBosses.every((m) => !m.sealed);
+    const bossName = sealedBosses[0]?.def.name.replace(/\s*BOSS$/i, '') ?? null;
+
+    const nextDef = LEVELS.find((l) => l.id === this.currentLevel.id + 1);
+    const nextIsSameWorld = Boolean(
+      nextDef && !this.currentLevel.isTutorial && nextDef.world === this.currentLevel.world
+    );
 
     const chestsTotal = this.world ? this.world.chests.length : 0;
     const chestsOpened = this.world ? this.world.chests.filter((c) => c.opened).length : 0;
@@ -1151,8 +1183,11 @@ export class GameEngine {
     this.onHudChange({
       screen: this.screen,
       levelId: this.currentLevel.id,
+      worldId: this.currentLevel.world,
+      stageCode: this.currentLevel.stageCode,
       levelName: this.currentLevel.name,
       isTutorial: Boolean(this.currentLevel.isTutorial),
+      nextIsSameWorld,
       hp: this.hp,
       maxHp: MAX_HP,
       lives: this.lives,
@@ -1164,6 +1199,7 @@ export class GameEngine {
       guardiansTotal,
       hasSealedBoss,
       bossSealBroken,
+      bossName,
       chestsOpened,
       chestsTotal,
       portalUnlocked: this.world?.portal.unlocked ?? false,

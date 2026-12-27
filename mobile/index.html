@@ -37,7 +37,7 @@
 
       <!-- TITLE MENU OVERLAY -->
       <section id="screen-menu" class="overlay-screen screen-menu">
-        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v2.1.0</span>
+        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.0.0</span>
         <div class="menu-header">
           <div class="emblem-die" id="menu-emblem-die" aria-hidden="true"></div>
           <h1 class="game-title">Go! Dice!</h1>
@@ -209,6 +209,15 @@
             <h2>選擇關卡</h2>
             <button id="btn-close-levels" class="close-btn" aria-label="關閉">✕</button>
           </div>
+          <button id="btn-level-tutorial" class="tutorial-replay-btn">
+            <span class="tutorial-replay-left">
+              <span class="stage-badge stage-badge-tut">教學</span>
+              <span>新手教學島</span>
+            </span>
+            <span id="tutorial-replay-status" class="tutorial-replay-status">30秒新手教學 ▸</span>
+          </button>
+          <div id="world-tabs" class="world-tabs" role="tablist" aria-label="選擇世界"></div>
+          <div id="world-banner" class="world-banner"></div>
           <div id="level-list" class="level-list"></div>
         </div>
       </section>
@@ -237,7 +246,7 @@
               <span>iOS 觸覺震動回饋</span>
               <input id="opt-haptics" type="checkbox" checked />
             </label>
-            <p id="settings-version" class="settings-version">Go! Dice! v2.1.0</p>
+            <p id="settings-version" class="settings-version">Go! Dice! v3.0.0</p>
           </div>
         </div>
       </section>
