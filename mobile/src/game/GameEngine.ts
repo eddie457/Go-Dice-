@@ -178,8 +178,8 @@ export class GameEngine {
   // Camera state
   private camTarget = new THREE.Vector3();
   private camYaw = DEFAULT_CAM_YAW;
-  private camPitch = 0.88;
-  private camDistance = 18.5;
+  private camPitch = 0.64;
+  private camDistance = 23.5;
   private cameraPreset: 'iso' | 'top' = 'iso';
   private camShakeTimer = 0;
   private camShakeIntensity = 0;
@@ -350,18 +350,18 @@ export class GameEngine {
   setCameraPreset(preset: 'iso' | 'top'): void {
     this.cameraPreset = preset;
     if (preset === 'top') {
-      this.camPitch = 1.24;
-      this.camDistance = 21.5;
+      this.camPitch = 1.12;
+      this.camDistance = 27.5;
     } else {
-      this.camPitch = 0.86;
-      this.camDistance = 17.5;
+      this.camPitch = 0.64;
+      this.camDistance = 23.5;
     }
   }
 
   orbitCamera(deltaX: number, deltaY: number): void {
     if (this.screen !== 'playing' || this.activeBattle) return;
     this.camYaw -= deltaX * 0.0065;
-    this.camPitch = Math.max(0.45, Math.min(1.36, this.camPitch + deltaY * 0.005));
+    this.camPitch = Math.max(0.36, Math.min(1.36, this.camPitch + deltaY * 0.005));
     if (Math.hypot(deltaX, deltaY) > 3) {
       this.markCameraTutorialUsed();
     }
@@ -369,7 +369,7 @@ export class GameEngine {
 
   zoomCamera(delta: number): void {
     if (this.screen !== 'playing' || this.activeBattle) return;
-    this.camDistance = Math.max(11, Math.min(28, this.camDistance + delta));
+    this.camDistance = Math.max(12, Math.min(34, this.camDistance + delta));
     if (Math.abs(delta) > 0.15) {
       this.markCameraTutorialUsed();
     }
