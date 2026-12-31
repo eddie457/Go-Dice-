@@ -30,6 +30,20 @@ export interface MovingPlatformDef {
   requiresGuardiansCleared?: boolean;
 }
 
+export type MonsterKind =
+  | 'slime'
+  | 'crab'
+  | 'totem'
+  | 'golem'
+  | 'wisp'
+  | 'sentinel'
+  | 'imp'
+  | 'knight'
+  | 'gargoyle'
+  | 'boss';
+
+export type BossVariant = 'golem' | 'seraph' | 'dragon';
+
 export interface MonsterDef {
   id: string;
   name: string;
@@ -38,7 +52,13 @@ export interface MonsterDef {
   z: number;
   hp: number;
   damage: number;
-  kind: 'slime' | 'golem' | 'knight' | 'boss';
+  kind: MonsterKind;
+  /** Grid footprint width/depth in tiles (default 1; 2 means 2x2 = 4 tiles) */
+  footprint?: number;
+  /** Distinct colossal 3D sculpt for each World Boss */
+  bossVariant?: BossVariant;
+  /** Dramatic title displayed during Boss battle intro cutscene */
+  bossTitle?: string;
   /** If true, protected by an impenetrable seal until all non-boss guardians are defeated */
   sealedUntilGuardiansCleared?: boolean;
 }

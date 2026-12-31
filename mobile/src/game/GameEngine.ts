@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {
   ActiveBattle,
+  BossVariant,
   DiceFaceState,
   GameSettings,
   HudSnapshot,
@@ -31,7 +32,9 @@ import {
 const DICE_SIZE = 1.56;
 const DICE_HALF = DICE_SIZE / 2;
 const ROLL_DURATION = 0.22; // snappy, crisp mobile feel
-const MAX_HP = 50;
+const MAX_HP = 20;
+const CAMPFIRE_HEAL = 5;
+const POTION_HEAL = 10;
 const MAX_LIVES = 5;
 
 interface RollAnim {
@@ -90,6 +93,16 @@ export interface TrapHitEvent {
   tone: 'red' | 'orange' | 'purple';
 }
 
+export interface BossIntroEvent {
+  name: string;
+  title: string;
+  variant: BossVariant;
+  stageCode: string;
+  ambushDice: number;
+  isCritAmbush: boolean;
+  openingDamage: number;
+}
+
 const DEFAULT_CAM_YAW = Math.PI / 12; // 15-degree subtle isometric angle for clear swipe alignment
 
 export class GameEngine {
@@ -131,9 +144,19 @@ export class GameEngine {
   private activeMonsterRef: BuiltMonster | null = null;
   private preBattleGrid = new THREE.Vector3();
 
+  // Boss intro cutscene state
+  private bossIntroTimer = 0;
+  private bossIntroTarget: THREE.Vector3 | null = null;
+  private pendingBossBattle: {
+    mons: BuiltMonster;
+    ambushDice: number;
+    isCritAmbush: boolean;
+    openingDamage: number;
+  } | null = null;
+
   // Camera state
   private camTarget = new THREE.Vector3();
-  private camYaw = DEFAULT_CAM_YAW; // classic 45-degree isometric diorama angle
+  private camYaw = DEFAULT_CAM_YAW;
   private camPitch = 0.88;
   private camDistance = 18.5;
   private cameraPreset: 'iso' | 'top' = 'iso';
@@ -156,17 +179,20 @@ export class GameEngine {
   private onHudChange: (snapshot: HudSnapshot) => void;
   private onBattleEvent?: (res: BattleRollResult) => void;
   private onTrapHit?: (ev: TrapHitEvent) => void;
+  private onBossIntro?: (ev: BossIntroEvent | null) => void;
 
   constructor(
     container: HTMLElement,
     onHudChange: (snapshot: HudSnapshot) => void,
     onBattleEvent?: (res: BattleRollResult) => void,
-    onTrapHit?: (ev: TrapHitEvent) => void
+    onTrapHit?: (ev: TrapHitEvent) => void,
+    onBossIntro?: (ev: BossIntroEvent | null) => void
   ) {
     this.container = container;
     this.onHudChange = onHudChange;
     this.onBattleEvent = onBattleEvent;
     this.onTrapHit = onTrapHit;
+    this.onBossIntro = onBossIntro;
 
     // Renderer tuned for crisp iOS Retina performance
     this.renderer = new THREE.WebGLRenderer({
@@ -330,6 +356,10 @@ export class GameEngine {
     this.camShakeTimer = 0;
     this.activeBattle = null;
     this.activeMonsterRef = null;
+    this.bossIntroTimer = 0;
+    this.bossIntroTarget = null;
+    this.pendingBossBattle = null;
+    this.onBossIntro?.(null);
     this.livesLostThisRun = 0;
     this.steps = 0;
     this.trapCooldown = 0;
@@ -340,7 +370,7 @@ export class GameEngine {
     let campfireHealed = 0;
     if (carryOver && !def.isTutorial) {
       const prevHp = this.hp;
-      this.hp = Math.min(MAX_HP, this.hp + 15);
+      this.hp = Math.min(MAX_HP, this.hp + CAMPFIRE_HEAL);
       campfireHealed = this.hp - prevHp;
     } else {
       this.hp = MAX_HP;
@@ -510,7 +540,7 @@ export class GameEngine {
   }
 
   requestRoll(dx: number, dz: number): void {
-    if (this.screen !== 'playing' || this.activeBattle || !this.world) return;
+    if (this.screen !== 'playing' || this.activeBattle || this.pendingBossBattle || !this.world) return;
     if (this.rollAnim) {
       // Input buffer: queue 1 next roll so fast swiping feels responsive
       this.bufferedDir = [dx, dz];
@@ -736,11 +766,11 @@ export class GameEngine {
         return false;
       }
       this.inventory.heal--;
-      this.hp = Math.min(MAX_HP, this.hp + 18);
+      this.hp = Math.min(MAX_HP, this.hp + POTION_HEAL);
       audio.playHeal();
       void haptics.success();
       this.spawnBurst(this.diceGroup.position, 0x3be083, 12);
-      this.showToast('使用回復藥水：HP +18');
+      this.showToast(`使用回復藥水：HP +${POTION_HEAL}`);
       this.emitHud();
       return true;
     }
@@ -847,7 +877,7 @@ export class GameEngine {
           void haptics.success();
           const label =
             chest.def.item === 'heal'
-              ? '回復藥水 (+18 HP)'
+              ? `回復藥水 (+${POTION_HEAL} HP)`
               : chest.def.item === 'lucky6'
                 ? '幸運六面 (必出 6 暴擊)'
                 : '鐵壁護盾 (2 回合免傷)';
@@ -857,14 +887,15 @@ export class GameEngine {
       }
     }
 
-    // 2. Monster encounter -> Start Battle with Top-Face Ambush Damage!
+    // 2. Monster encounter (supports 1x1 and 2x2 Boss footprints) -> Start Battle!
     for (const mons of this.world.monsters) {
-      if (
-        !mons.defeated &&
-        mons.def.x === gx &&
-        mons.def.z === gz &&
-        Math.abs(mons.def.y - gy) < 0.5
-      ) {
+      const fp = mons.def.footprint ?? 1;
+      const inFootprint =
+        gx >= mons.def.x &&
+        gx < mons.def.x + fp &&
+        gz >= mons.def.z &&
+        gz < mons.def.z + fp;
+      if (!mons.defeated && inFootprint && Math.abs(mons.def.y - gy) < 0.5) {
         if (mons.sealed) {
           this.gridPos.copy(this.preBattleGrid);
           this.syncDiceToGrid();
@@ -893,16 +924,77 @@ export class GameEngine {
     ).length;
   }
 
+  skipBossIntro(): void {
+    if (!this.pendingBossBattle) return;
+    this.completeBossIntro();
+  }
+
+  private completeBossIntro(): void {
+    const pending = this.pendingBossBattle;
+    if (!pending) return;
+    this.pendingBossBattle = null;
+    this.bossIntroTimer = 0;
+    this.bossIntroTarget = null;
+    this.onBossIntro?.(null);
+    this.openBattleModal(
+      pending.mons,
+      pending.ambushDice,
+      pending.isCritAmbush,
+      pending.openingDamage
+    );
+  }
+
   private startBattle(mons: BuiltMonster): void {
     const ambushDice = this.faces.top;
     const isCritAmbush = ambushDice === 6;
     const openingDamage = isCritAmbush ? ambushDice + 3 : ambushDice;
 
+    // Step hero die smoothly back to pre-battle tile while facing enemy
+    this.gridPos.copy(this.preBattleGrid);
+    this.syncDiceToGrid();
+
+    // World Bosses trigger a dramatic theatrical intro cutscene before opening battle UI!
+    if (mons.def.kind === 'boss') {
+      this.pendingBossBattle = { mons, ambushDice, isCritAmbush, openingDamage };
+      this.bossIntroTimer = 1.65;
+      this.bossIntroTarget = mons.group.position.clone().add(new THREE.Vector3(0, 1.85, 0));
+      this.camShakeTimer = 0.52;
+      this.camShakeIntensity = 0.4;
+      audio.playBossIntro();
+      void haptics.heavy();
+      const burstColor =
+        mons.def.bossVariant === 'golem'
+          ? 0x3be083
+          : mons.def.bossVariant === 'seraph'
+            ? 0x7ce8ff
+            : 0xff5a2f;
+      this.spawnBurst(mons.group.position.clone().add(new THREE.Vector3(0, 2.2, 0)), burstColor, 28);
+      this.onBossIntro?.({
+        name: mons.def.name,
+        title: mons.def.bossTitle ?? '世界霸主 · 終極強敵',
+        variant: mons.def.bossVariant ?? 'dragon',
+        stageCode: this.currentLevel.stageCode,
+        ambushDice,
+        isCritAmbush,
+        openingDamage,
+      });
+      this.emitHud();
+      return;
+    }
+
+    audio.playBattleStart(false);
+    void haptics.medium();
+    this.openBattleModal(mons, ambushDice, isCritAmbush, openingDamage);
+  }
+
+  private openBattleModal(
+    mons: BuiltMonster,
+    ambushDice: number,
+    isCritAmbush: boolean,
+    openingDamage: number
+  ): void {
     mons.hp = Math.max(0, mons.hp - openingDamage);
     mons.hitFlash = 0.3;
-
-    audio.playBattleStart(mons.def.kind === 'boss');
-    void haptics.medium();
 
     if (mons.hp <= 0) {
       this.activeMonsterRef = mons;
@@ -910,10 +1002,6 @@ export class GameEngine {
       this.showToast(`先手 ${ambushDice} 點直接秒殺 ${mons.def.name}！`);
       return;
     }
-
-    // Step hero die smoothly back to pre-battle tile while facing enemy
-    this.gridPos.copy(this.preBattleGrid);
-    this.syncDiceToGrid();
 
     this.activeMonsterRef = mons;
     this.activeBattle = {
@@ -1329,11 +1417,20 @@ export class GameEngine {
       );
     }
 
+    // 3b. Boss intro cutscene timer
+    if (this.pendingBossBattle && this.bossIntroTimer > 0) {
+      this.bossIntroTimer -= dt;
+      if (this.bossIntroTimer <= 0) {
+        this.completeBossIntro();
+      }
+    }
+
     // 4. Monsters idle animation, Boss seal rotation & hit flash
     for (let i = 0; i < this.world.monsters.length; i++) {
       const m = this.world.monsters[i];
       if (m.defeated) continue;
-      const bob = Math.sin(this.time * 3.1 + i * 1.4) * 0.12;
+      const baseScale = (m.def.footprint ?? 1) >= 2 ? 1.85 : 1;
+      const bob = Math.sin(this.time * 3.1 + i * 1.4) * (baseScale > 1 ? 0.16 : 0.12);
       m.bodyMesh.position.y = bob;
       m.bodyMesh.rotation.y = Math.sin(this.time * 1.2 + i) * 0.35;
       if (m.sealed && m.sealMesh) {
@@ -1343,9 +1440,9 @@ export class GameEngine {
       if (m.hitFlash > 0) {
         m.hitFlash = Math.max(0, m.hitFlash - dt);
         const s = 1 + Math.sin(m.hitFlash * 40) * 0.12;
-        m.bodyMesh.scale.set(s, 2 - s, s);
+        m.bodyMesh.scale.set(s * baseScale, (2 - s) * baseScale, s * baseScale);
       } else {
-        m.bodyMesh.scale.set(1, 1, 1);
+        m.bodyMesh.scale.setScalar(baseScale);
       }
     }
 
@@ -1787,17 +1884,22 @@ export class GameEngine {
       return;
     }
 
-    const desiredTarget = this.diceGroup.position.clone();
-    this.camTarget.lerp(desiredTarget, Math.min(1, dt * 7.5));
+    const inBossIntro = this.bossIntroTimer > 0 && this.bossIntroTarget !== null;
+    const desiredTarget = inBossIntro
+      ? this.bossIntroTarget!.clone()
+      : this.diceGroup.position.clone();
+    this.camTarget.lerp(desiredTarget, Math.min(1, dt * (inBossIntro ? 9.5 : 7.5)));
 
-    const horiz = Math.cos(this.camPitch) * this.camDistance;
-    const vert = Math.sin(this.camPitch) * this.camDistance;
+    const effectiveDist = inBossIntro ? 12.8 : this.camDistance;
+    const effectivePitch = inBossIntro ? 0.56 : this.camPitch;
+    const horiz = Math.cos(effectivePitch) * effectiveDist;
+    const vert = Math.sin(effectivePitch) * effectiveDist;
 
     let shakeX = 0;
     let shakeY = 0;
     if (this.camShakeTimer > 0) {
       this.camShakeTimer = Math.max(0, this.camShakeTimer - dt);
-      const amp = this.camShakeIntensity * (this.camShakeTimer / 0.34);
+      const amp = this.camShakeIntensity * Math.min(1, this.camShakeTimer / 0.34);
       shakeX = (Math.random() * 2 - 1) * amp;
       shakeY = (Math.random() * 2 - 1) * amp;
     }

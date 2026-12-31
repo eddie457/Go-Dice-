@@ -334,6 +334,161 @@ body {
   100% { opacity: 0; transform: translate(-50%, -86%) scale(0.95); }
 }
 
+/* ==================== BOSS INTRO CUTSCENE OVERLAY ==================== */
+
+.boss-intro-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 28px) 18px calc(var(--safe-bottom) + 28px);
+  background: radial-gradient(circle at center, rgba(16, 20, 32, 0.28) 0%, rgba(12, 14, 24, 0.76) 100%);
+  cursor: pointer;
+  overflow: hidden;
+  animation: fadeIn 0.16s ease-out;
+}
+
+.boss-intro-stripe {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  padding: 7px 0;
+  background: rgba(18, 22, 34, 0.88);
+  border-top: 2px solid var(--boss-accent, #ff5a36);
+  border-bottom: 2px solid var(--boss-accent, #ff5a36);
+  color: var(--boss-gold, #ffd359);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-shadow: 0 0 10px rgba(255, 180, 60, 0.45);
+}
+
+.boss-intro-stripe-top {
+  top: calc(var(--safe-top) + 24px);
+  transform: rotate(-2.2deg);
+  animation: bossStripeSlideL 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.boss-intro-stripe-bottom {
+  bottom: calc(var(--safe-bottom) + 24px);
+  transform: rotate(-2.2deg);
+  animation: bossStripeSlideR 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.boss-intro-banner {
+  width: 100%;
+  max-width: 360px;
+  text-align: center;
+  padding: 22px 20px 20px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(22, 26, 40, 0.92), var(--boss-bg, rgba(112, 20, 28, 0.92)));
+  border: 2px solid var(--boss-accent, #ff6b4a);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), 0 0 36px var(--boss-glow, rgba(255, 90, 47, 0.42));
+  animation: bossBannerSlam 0.48s cubic-bezier(0.18, 1.18, 0.32, 1) forwards;
+}
+
+.boss-intro-overlay.variant-golem {
+  --boss-accent: #3be083;
+  --boss-bg: rgba(18, 72, 46, 0.92);
+  --boss-glow: rgba(59, 224, 131, 0.38);
+  --boss-gold: #c6ffdb;
+}
+
+.boss-intro-overlay.variant-seraph {
+  --boss-accent: #60d5ff;
+  --boss-bg: rgba(20, 56, 102, 0.92);
+  --boss-glow: rgba(96, 213, 255, 0.42);
+  --boss-gold: #fff2b2;
+}
+
+.boss-intro-overlay.variant-dragon {
+  --boss-accent: #ff6240;
+  --boss-bg: rgba(122, 20, 28, 0.92);
+  --boss-glow: rgba(255, 98, 64, 0.46);
+  --boss-gold: #ffd966;
+}
+
+.boss-intro-emblem {
+  font-size: 46px;
+  line-height: 1;
+  margin-bottom: 6px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.4));
+}
+
+.boss-intro-tag {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--boss-accent, #ff6b4a);
+  color: var(--boss-gold, #ffd966);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  margin-bottom: 8px;
+}
+
+.boss-intro-name {
+  margin: 0;
+  font-size: clamp(30px, 8.5vw, 38px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fffdf7;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.45), 0 0 18px var(--boss-glow, rgba(255, 98, 64, 0.6));
+}
+
+.boss-intro-title {
+  margin: 6px 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 248, 232, 0.88);
+}
+
+.boss-intro-ambush {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-gold-soft);
+  color: #8f4800;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.boss-intro-hint {
+  margin-top: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(255, 253, 248, 0.78);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+@keyframes bossBannerSlam {
+  0% { opacity: 0; transform: scale(1.32) skewX(-6deg); }
+  65% { opacity: 1; transform: scale(0.96) skewX(0deg); }
+  100% { opacity: 1; transform: scale(1) skewX(0deg); }
+}
+
+@keyframes bossStripeSlideL {
+  from { opacity: 0; transform: translateX(-18%) rotate(-2.2deg); }
+  to { opacity: 1; transform: translateX(0) rotate(-2.2deg); }
+}
+
+@keyframes bossStripeSlideR {
+  from { opacity: 0; transform: translateX(18%) rotate(-2.2deg); }
+  to { opacity: 1; transform: translateX(0) rotate(-2.2deg); }
+}
+
 /* ==================== TOAST ==================== */
 
 .toast-banner {

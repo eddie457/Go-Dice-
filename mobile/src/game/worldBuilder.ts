@@ -297,6 +297,7 @@ function createMonsterMesh(def: MonsterDef): {
   const body = new THREE.Group();
   group.add(body);
 
+  const fp = def.footprint ?? 1;
   const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
   const pupilMat = new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.2 });
 
@@ -318,7 +319,7 @@ function createMonsterMesh(def: MonsterDef): {
         color: 0x3bd48a,
         emissive: 0x124d31,
         emissiveIntensity: 0.22,
-        roughness: 0.22,
+        roughness: 0.2,
         metalness: 0.05,
       })
     );
@@ -327,6 +328,115 @@ function createMonsterMesh(def: MonsterDef): {
     dome.castShadow = true;
     body.add(dome);
     addEyes(0.65, 0.58, 0.24, 1);
+
+    // Cute tiny sprout leaf on top
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.045, 0.28, 6),
+      new THREE.MeshStandardMaterial({ color: 0x269958, roughness: 0.6 })
+    );
+    stem.position.set(0, 1.24, 0);
+    body.add(stem);
+    const leaf = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x67e883, roughness: 0.4 })
+    );
+    leaf.scale.set(1.3, 0.35, 0.75);
+    leaf.position.set(0.14, 1.38, 0);
+    leaf.rotation.z = 0.35;
+    body.add(leaf);
+  } else if (def.kind === 'crab') {
+    const shellMat = new THREE.MeshStandardMaterial({
+      color: 0xe85545,
+      roughness: 0.35,
+      metalness: 0.15,
+      flatShading: true,
+    });
+    const darkCoralMat = new THREE.MeshStandardMaterial({ color: 0xb83428, roughness: 0.5 });
+
+    const shell = new THREE.Mesh(new THREE.DodecahedronGeometry(0.66, 0), shellMat);
+    shell.scale.set(1.18, 0.68, 0.96);
+    shell.position.y = 0.52;
+    shell.castShadow = true;
+    body.add(shell);
+
+    // Eye stalks
+    for (const sign of [-1, 1]) {
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6), darkCoralMat);
+      stalk.position.set(sign * 0.26, 0.92, 0.36);
+      stalk.rotation.z = -sign * 0.15;
+      body.add(stalk);
+
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), eyeWhiteMat);
+      eye.position.set(sign * 0.29, 1.08, 0.4);
+      body.add(eye);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), pupilMat);
+      pupil.position.set(sign * 0.29, 1.08, 0.5);
+      body.add(pupil);
+
+      // Oversized raised pincers
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.38), darkCoralMat);
+      arm.position.set(sign * 0.68, 0.58, 0.32);
+      arm.rotation.y = -sign * 0.4;
+      body.add(arm);
+
+      const claw = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), shellMat);
+      claw.scale.set(0.95, 0.72, 1.25);
+      claw.position.set(sign * 0.78, 0.78, 0.56);
+      claw.castShadow = true;
+      body.add(claw);
+
+      // 3 stubby legs per side
+      for (let legIdx = -1; legIdx <= 1; legIdx++) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.42, 5), darkCoralMat);
+        leg.position.set(sign * 0.74, 0.24, legIdx * 0.26);
+        leg.rotation.z = sign * 0.65;
+        body.add(leg);
+      }
+    }
+  } else if (def.kind === 'totem') {
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xd9a86c,
+      roughness: 0.78,
+      flatShading: true,
+    });
+    const tealMat = new THREE.MeshStandardMaterial({
+      color: 0x26b5a9,
+      emissive: 0x0f5c57,
+      emissiveIntensity: 0.35,
+      roughness: 0.38,
+    });
+    const eyeGlow = new THREE.MeshStandardMaterial({
+      color: 0xffe46b,
+      emissive: 0xff9f1a,
+      emissiveIntensity: 1.7,
+    });
+
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 1.38, 8), stoneMat);
+    pillar.position.y = 0.86;
+    pillar.castShadow = true;
+    body.add(pillar);
+
+    const headband = new THREE.Mesh(new THREE.CylinderGeometry(0.51, 0.51, 0.24, 8), tealMat);
+    headband.position.y = 1.32;
+    body.add(headband);
+
+    // Tribal side wings
+    for (const sign of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.14), tealMat);
+      wing.position.set(sign * 0.66, 1.05, 0);
+      wing.rotation.z = sign * 0.28;
+      wing.castShadow = true;
+      body.add(wing);
+
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.12), eyeGlow);
+      eye.position.set(sign * 0.18, 1.0, 0.44);
+      eye.rotation.z = -sign * 0.2;
+      body.add(eye);
+    }
+
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.44, 5), tealMat);
+    crest.position.set(0, 1.74, 0);
+    body.add(crest);
   } else if (def.kind === 'golem') {
     const torso = new THREE.Mesh(
       new THREE.DodecahedronGeometry(0.7, 0),
@@ -360,8 +470,158 @@ function createMonsterMesh(def: MonsterDef): {
       fist.castShadow = true;
       body.add(fist);
     }
+  } else if (def.kind === 'wisp') {
+    const orbMat = new THREE.MeshStandardMaterial({
+      color: 0x99e9ff,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.85,
+      roughness: 0.16,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xffd359,
+      emissive: 0xc27803,
+      emissiveIntensity: 0.4,
+      roughness: 0.25,
+      metalness: 0.72,
+    });
+
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.56, 1), orbMat);
+    core.position.y = 0.96;
+    core.castShadow = true;
+    body.add(core);
+
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.065, 8, 24), goldMat);
+    halo.position.y = 0.96;
+    halo.rotation.x = Math.PI * 0.38;
+    halo.rotation.y = 0.3;
+    body.add(halo);
+
+    // Floating fairy wings
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: 0xfff8e7,
+      emissive: 0xbae6fd,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    });
+    for (const sign of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 4), wingMat);
+      wing.position.set(sign * 0.68, 1.08, -0.14);
+      wing.rotation.z = -sign * 1.15;
+      body.add(wing);
+    }
+    addEyes(0.96, 0.48, 0.19, 0.9);
+  } else if (def.kind === 'sentinel') {
+    const silverMat = new THREE.MeshStandardMaterial({
+      color: 0xe6eef8,
+      roughness: 0.26,
+      metalness: 0.65,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xf6c343,
+      roughness: 0.28,
+      metalness: 0.75,
+    });
+    const azureGlow = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.6,
+    });
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 0.98, 8), silverMat);
+    torso.position.y = 0.58;
+    torso.castShadow = true;
+    body.add(torso);
+
+    const chestBand = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.2, 0.68), goldMat);
+    chestBand.position.y = 0.78;
+    body.add(chestBand);
+
+    const helm = new THREE.Mesh(new THREE.OctahedronGeometry(0.44, 1), silverMat);
+    helm.position.y = 1.3;
+    helm.castShadow = true;
+    body.add(helm);
+
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.54), goldMat);
+    crest.position.set(0, 1.66, -0.04);
+    body.add(crest);
+
+    for (const sign of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.08), azureGlow);
+      eye.position.set(sign * 0.15, 1.28, 0.36);
+      body.add(eye);
+
+      // Feathered sky wings
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.38, 0.1), silverMat);
+      wing.position.set(sign * 0.74, 1.02, -0.24);
+      wing.rotation.z = sign * 0.42;
+      wing.rotation.y = -sign * 0.28;
+      wing.castShadow = true;
+      body.add(wing);
+    }
+
+    // Upright golden spear
+    const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.85, 6), goldMat);
+    spear.position.set(0.68, 1.02, 0.22);
+    body.add(spear);
+    const spearTip = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 4), azureGlow);
+    spearTip.position.set(0.68, 2.04, 0.22);
+    body.add(spearTip);
+  } else if (def.kind === 'imp') {
+    const impMat = new THREE.MeshStandardMaterial({
+      color: 0xd93b58,
+      emissive: 0x5c0f1f,
+      emissiveIntensity: 0.3,
+      roughness: 0.38,
+      flatShading: true,
+    });
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: 0x3b1f3b,
+      roughness: 0.55,
+      flatShading: true,
+    });
+    const yellowEye = new THREE.MeshStandardMaterial({
+      color: 0xfff078,
+      emissive: 0xffa600,
+      emissiveIntensity: 1.9,
+    });
+
+    const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.54, 0), impMat);
+    torso.scale.set(0.95, 1.12, 0.9);
+    torso.position.y = 0.78;
+    torso.castShadow = true;
+    body.add(torso);
+
+    for (const sign of [-1, 1]) {
+      // Curved devil horns
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.46, 5), wingMat);
+      horn.position.set(sign * 0.28, 1.42, 0.05);
+      horn.rotation.z = -sign * 0.45;
+      body.add(horn);
+
+      // Mischievous slanted eyes
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.08), yellowEye);
+      eye.position.set(sign * 0.18, 0.9, 0.45);
+      eye.rotation.z = sign * 0.28;
+      body.add(eye);
+
+      // Jagged bat wings
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.78, 3), wingMat);
+      wing.position.set(sign * 0.68, 0.94, -0.2);
+      wing.rotation.z = -sign * 1.15;
+      wing.rotation.y = sign * 0.25;
+      wing.castShadow = true;
+      body.add(wing);
+    }
+
+    // Pointed devil tail
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.56, 4), impMat);
+    tail.position.set(0, 0.45, -0.58);
+    tail.rotation.x = -0.9;
+    body.add(tail);
   } else if (def.kind === 'knight') {
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x4e6485, roughness: 0.38, metalness: 0.55 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b4861, roughness: 0.35, metalness: 0.62 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xe84855, roughness: 0.45 });
+
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.58, 0.95, 8), armorMat);
     torso.position.y = 0.56;
     torso.castShadow = true;
@@ -372,11 +632,8 @@ function createMonsterMesh(def: MonsterDef): {
     helm.castShadow = true;
     body.add(helm);
 
-    const plume = new THREE.Mesh(
-      new THREE.ConeGeometry(0.22, 0.6, 6),
-      new THREE.MeshStandardMaterial({ color: 0xe84855, roughness: 0.5 })
-    );
-    plume.position.set(0, 1.72, -0.05);
+    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.64, 6), trimMat);
+    plume.position.set(0, 1.74, -0.05);
     plume.rotation.x = -0.25;
     body.add(plume);
 
@@ -389,103 +646,377 @@ function createMonsterMesh(def: MonsterDef): {
       const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.08), eyeGlow);
       eye.position.set(sign * 0.16, 1.24, 0.34);
       body.add(eye);
+
+      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), armorMat);
+      pauldron.position.set(sign * 0.58, 0.92, 0);
+      body.add(pauldron);
     }
-  } else {
-    // BOSS: 紅龍骰王
-    const bossMat = new THREE.MeshStandardMaterial({
-      color: 0xc92a37,
-      roughness: 0.32,
-      metalness: 0.22,
+
+    // Broadsword held upright
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 1.25, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.85 })
+    );
+    blade.position.set(0.68, 1.05, 0.28);
+    body.add(blade);
+  } else if (def.kind === 'gargoyle') {
+    const obsidianMat = new THREE.MeshStandardMaterial({
+      color: 0x2d2a3d,
+      roughness: 0.55,
+      metalness: 0.35,
       flatShading: true,
     });
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xffc845,
-      emissive: 0xa66300,
-      emissiveIntensity: 0.35,
-      roughness: 0.25,
-      metalness: 0.72,
+    const magmaMat = new THREE.MeshStandardMaterial({
+      color: 0xff7b29,
+      emissive: 0xff4500,
+      emissiveIntensity: 1.8,
     });
 
-    const core = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.18, 1.18), bossMat);
-    core.position.y = 0.92;
-    core.castShadow = true;
-    body.add(core);
+    const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.66, 0), obsidianMat);
+    torso.scale.set(1.05, 0.92, 0.95);
+    torso.position.y = 0.68;
+    torso.castShadow = true;
+    body.add(torso);
 
-    // Crown horns
+    // Molten chest core
+    const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), magmaMat);
+    chestCore.position.set(0, 0.72, 0.52);
+    body.add(chestCore);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.56), obsidianMat);
+    head.position.set(0, 1.24, 0.16);
+    head.castShadow = true;
+    body.add(head);
+
     for (const sign of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 6), goldMat);
-      horn.position.set(sign * 0.44, 1.75, 0);
-      horn.rotation.z = -sign * 0.32;
-      horn.castShadow = true;
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.48, 5), obsidianMat);
+      horn.position.set(sign * 0.28, 1.56, 0.02);
+      horn.rotation.z = -sign * 0.35;
+      horn.rotation.x = -0.35;
       body.add(horn);
-    }
-    const crownCenter = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), goldMat);
-    crownCenter.position.set(0, 1.82, 0.15);
-    body.add(crownCenter);
 
-    // Glowing fiery eyes
-    const fireEye = new THREE.MeshStandardMaterial({
-      color: 0xfff08a,
-      emissive: 0xff9d00,
-      emissiveIntensity: 2.0,
-    });
-    for (const sign of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.1), fireEye);
-      eye.position.set(sign * 0.28, 1.02, 0.6);
-      eye.rotation.z = sign * 0.18;
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.08), magmaMat);
+      eye.position.set(sign * 0.14, 1.28, 0.45);
       body.add(eye);
-    }
 
-    // Orbiting aura ring
-    const aura = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.06, 8, 28),
-      new THREE.MeshStandardMaterial({
-        color: 0xff9b38,
-        emissive: 0xff5a1f,
-        emissiveIntensity: 1.3,
-      })
-    );
-    aura.rotation.x = Math.PI / 2;
-    aura.position.y = 0.22;
-    body.add(aura);
+      // Wide jagged stone bat wings
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.62, 0.12), obsidianMat);
+      wing.position.set(sign * 0.84, 1.02, -0.24);
+      wing.rotation.z = sign * 0.38;
+      wing.rotation.y = -sign * 0.35;
+      wing.castShadow = true;
+      body.add(wing);
+    }
+  } else {
+    // COLOSSAL 2x2 WORLD BOSSES
+    const variant = def.bossVariant ?? 'dragon';
+    const bossScale = fp >= 2 ? 1.85 : 1.0;
+    body.scale.setScalar(bossScale);
+
+    if (variant === 'golem') {
+      // 1-3 BOSS: 海島巨岩王 (Ancient Mossy Basalt Colossus)
+      const rockMat = new THREE.MeshStandardMaterial({
+        color: 0x56606e,
+        roughness: 0.85,
+        flatShading: true,
+      });
+      const mossMat = new THREE.MeshStandardMaterial({
+        color: 0x38a169,
+        roughness: 0.78,
+        flatShading: true,
+      });
+      const emeraldGlow = new THREE.MeshStandardMaterial({
+        color: 0x68f7a6,
+        emissive: 0x16c76c,
+        emissiveIntensity: 1.85,
+      });
+
+      const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 0), rockMat);
+      torso.scale.set(1.15, 1.05, 0.96);
+      torso.position.y = 0.98;
+      torso.castShadow = true;
+      body.add(torso);
+
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), emeraldGlow);
+      core.position.set(0, 0.92, 0.74);
+      body.add(core);
+
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.68, 0.34, 6), mossMat);
+      crown.position.y = 1.72;
+      crown.castShadow = true;
+      body.add(crown);
+
+      for (const sign of [-1, 1]) {
+        const shoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), mossMat);
+        shoulder.position.set(sign * 0.88, 1.38, -0.05);
+        shoulder.castShadow = true;
+        body.add(shoulder);
+
+        const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), rockMat);
+        fist.position.set(sign * 1.02, 0.56, 0.34);
+        fist.castShadow = true;
+        body.add(fist);
+
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.1), emeraldGlow);
+        eye.position.set(sign * 0.24, 1.32, 0.66);
+        body.add(eye);
+      }
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.06, 8, 28), emeraldGlow);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.22;
+      body.add(ring);
+    } else if (variant === 'seraph') {
+      // 2-3 BOSS: 天翼銀騎士長 (Four-Winged Celestial Silver Paladin)
+      const silverMat = new THREE.MeshStandardMaterial({
+        color: 0xf0f5fc,
+        roughness: 0.2,
+        metalness: 0.72,
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xffcf48,
+        emissive: 0xa66300,
+        emissiveIntensity: 0.35,
+        roughness: 0.24,
+        metalness: 0.8,
+      });
+      const skyGlow = new THREE.MeshStandardMaterial({
+        color: 0x7ce8ff,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 1.9,
+      });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.76, 1.18, 8), silverMat);
+      torso.position.y = 0.76;
+      torso.castShadow = true;
+      body.add(torso);
+
+      const breastplate = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), skyGlow);
+      breastplate.position.set(0, 0.94, 0.56);
+      body.add(breastplate);
+
+      const helm = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.66, 0.72), silverMat);
+      helm.position.y = 1.54;
+      helm.castShadow = true;
+      body.add(helm);
+
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 24), goldMat);
+      halo.position.set(0, 1.96, -0.22);
+      body.add(halo);
+
+      for (const sign of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.1), skyGlow);
+        eye.position.set(sign * 0.2, 1.54, 0.38);
+        body.add(eye);
+
+        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), goldMat);
+        pauldron.position.set(sign * 0.72, 1.16, 0);
+        body.add(pauldron);
+
+        // 4 radiant spread wings (upper + lower pair)
+        const upperWing = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.44, 0.1), silverMat);
+        upperWing.position.set(sign * 1.05, 1.48, -0.34);
+        upperWing.rotation.z = sign * 0.46;
+        upperWing.rotation.y = -sign * 0.25;
+        upperWing.castShadow = true;
+        body.add(upperWing);
+
+        const lowerWing = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.34, 0.1), goldMat);
+        lowerWing.position.set(sign * 0.94, 0.94, -0.36);
+        lowerWing.rotation.z = sign * 0.14;
+        lowerWing.rotation.y = -sign * 0.25;
+        lowerWing.castShadow = true;
+        body.add(lowerWing);
+      }
+
+      // Giant sky lance
+      const lance = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.0, 6), goldMat);
+      lance.position.set(0.92, 1.06, 0.28);
+      body.add(lance);
+      const lanceTip = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.56, 4), skyGlow);
+      lanceTip.position.set(0.92, 2.18, 0.28);
+      body.add(lanceTip);
+
+      const aura = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.055, 8, 28), skyGlow);
+      aura.rotation.x = Math.PI / 2;
+      aura.position.y = 0.22;
+      body.add(aura);
+    } else {
+      // 3-3 BOSS: 紅龍骰王 (Colossal Crimson Dragon King)
+      const bossMat = new THREE.MeshStandardMaterial({
+        color: 0xc92a37,
+        roughness: 0.3,
+        metalness: 0.24,
+        flatShading: true,
+      });
+      const darkWingMat = new THREE.MeshStandardMaterial({
+        color: 0x7a121d,
+        roughness: 0.45,
+        flatShading: true,
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xffc845,
+        emissive: 0xa66300,
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+        metalness: 0.72,
+      });
+      const fireEye = new THREE.MeshStandardMaterial({
+        color: 0xfff08a,
+        emissive: 0xff9d00,
+        emissiveIntensity: 2.0,
+      });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.16, 1.12, 1.06), bossMat);
+      torso.position.y = 0.86;
+      torso.castShadow = true;
+      body.add(torso);
+
+      // Blazing chest core
+      const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), fireEye);
+      chestCore.position.set(0, 0.82, 0.56);
+      body.add(chestCore);
+
+      // Dragon snout & crown head
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.62, 0.94), bossMat);
+      head.position.set(0, 1.62, 0.16);
+      head.castShadow = true;
+      body.add(head);
+
+      for (const sign of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.72, 6), goldMat);
+        horn.position.set(sign * 0.42, 2.08, -0.02);
+        horn.rotation.z = -sign * 0.34;
+        horn.rotation.x = -0.22;
+        horn.castShadow = true;
+        body.add(horn);
+
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.13, 0.1), fireEye);
+        eye.position.set(sign * 0.24, 1.66, 0.64);
+        eye.rotation.z = sign * 0.18;
+        body.add(eye);
+
+        // Sweeping crimson dragon wings
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.72, 0.12), darkWingMat);
+        wing.position.set(sign * 1.06, 1.24, -0.34);
+        wing.rotation.z = sign * 0.36;
+        wing.rotation.y = -sign * 0.32;
+        wing.castShadow = true;
+        body.add(wing);
+
+        const wingTrim = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.12, 0.15), goldMat);
+        wingTrim.position.set(sign * 1.06, 1.56, -0.34);
+        wingTrim.rotation.z = sign * 0.36;
+        wingTrim.rotation.y = -sign * 0.32;
+        body.add(wingTrim);
+      }
+
+      const crownCenter = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), goldMat);
+      crownCenter.position.set(0, 2.1, 0.26);
+      body.add(crownCenter);
+
+      // Spiked dragon tail
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), bossMat);
+      tail.position.set(0, 0.42, -0.82);
+      tail.rotation.x = -1.15;
+      body.add(tail);
+
+      const aura = new THREE.Mesh(
+        new THREE.TorusGeometry(1.06, 0.065, 8, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0xff9b38,
+          emissive: 0xff5a1f,
+          emissiveIntensity: 1.4,
+        })
+      );
+      aura.rotation.x = Math.PI / 2;
+      aura.position.y = 0.22;
+      body.add(aura);
+    }
   }
 
-  // Danger shadow ring under monster
-  const dangerRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.68, 0.84, 24),
-    new THREE.MeshBasicMaterial({
-      color: def.kind === 'boss' ? 0xff4040 : 0xff7b47,
+  // Danger shadow ring (plus bold 4-tile perimeter border for 2x2 Bosses)
+  const ringColor =
+    def.kind === 'boss'
+      ? def.bossVariant === 'golem'
+        ? 0x22c55e
+        : def.bossVariant === 'seraph'
+          ? 0x38bdf8
+          : 0xff4040
+      : 0xff7b47;
+
+  if (fp >= 2) {
+    const innerR = 1.62;
+    const outerR = 1.88;
+    const dangerRing = new THREE.Mesh(
+      new THREE.RingGeometry(innerR, outerR, 36),
+      new THREE.MeshBasicMaterial({
+        color: ringColor,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      })
+    );
+    dangerRing.rotation.x = -Math.PI / 2;
+    dangerRing.position.y = 0.045;
+    group.add(dangerRing);
+
+    // Subtle 2x2 tile boundary frame so all 4 occupied squares are unmistakably marked
+    const span = fp * TILE_SIZE - 0.14;
+    const barMat = new THREE.MeshBasicMaterial({
+      color: ringColor,
       transparent: true,
-      opacity: 0.65,
-      side: THREE.DoubleSide,
-    })
-  );
-  dangerRing.rotation.x = -Math.PI / 2;
-  dangerRing.position.y = 0.04;
-  group.add(dangerRing);
+      opacity: 0.55,
+    });
+    const half = span / 2;
+    const northBar = new THREE.Mesh(new THREE.BoxGeometry(span, 0.06, 0.12), barMat);
+    northBar.position.set(0, 0.04, -half);
+    const southBar = northBar.clone();
+    southBar.position.set(0, 0.04, half);
+    const eastBar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, span), barMat);
+    eastBar.position.set(half, 0.04, 0);
+    const westBar = eastBar.clone();
+    westBar.position.set(-half, 0.04, 0);
+    group.add(northBar, southBar, eastBar, westBar);
+  } else {
+    const dangerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.84, 24),
+      new THREE.MeshBasicMaterial({
+        color: ringColor,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+      })
+    );
+    dangerRing.rotation.x = -Math.PI / 2;
+    dangerRing.position.y = 0.04;
+    group.add(dangerRing);
+  }
 
   let sealMesh: THREE.Group | null = null;
   if (def.sealedUntilGuardiansCleared) {
     sealMesh = new THREE.Group();
+    const domeRadius = fp >= 2 ? 2.45 : 1.38;
+    const domeY = fp >= 2 ? 2.0 : 1.05;
     const dome = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.38, 1),
+      new THREE.IcosahedronGeometry(domeRadius, 1),
       new THREE.MeshStandardMaterial({
         color: 0xff4d5a,
         emissive: 0xd92638,
         emissiveIntensity: 0.6,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.3,
         roughness: 0.15,
         metalness: 0.1,
         wireframe: false,
         depthWrite: false,
       })
     );
-    dome.position.y = 1.05;
+    dome.position.y = domeY;
     sealMesh.add(dome);
 
     const cage = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.42, 1),
+      new THREE.IcosahedronGeometry(domeRadius + 0.06, 1),
       new THREE.MeshBasicMaterial({
         color: 0xffc857,
         wireframe: true,
@@ -493,12 +1024,12 @@ function createMonsterMesh(def: MonsterDef): {
         opacity: 0.55,
       })
     );
-    cage.position.y = 1.05;
+    cage.position.y = domeY;
     sealMesh.add(cage);
 
     const sealBadge = createFloatingBadge('🔒 魔王封印', '#5e1420', '#ffba42', '#fff7e6');
-    sealBadge.position.set(0, 2.75, 0);
-    sealBadge.scale.set(1.9, 0.78, 1);
+    sealBadge.position.set(0, fp >= 2 ? 4.65 : 2.75, 0);
+    sealBadge.scale.set(fp >= 2 ? 2.4 : 1.9, fp >= 2 ? 0.96 : 0.78, 1);
     sealMesh.add(sealBadge);
 
     group.add(sealMesh);
@@ -1111,12 +1642,15 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
     });
   }
 
-  // Monsters
+  // Monsters (footprint >= 2 centers across all occupied tiles)
   const monsters: BuiltMonster[] = [];
   for (const mdef of level.monsters) {
     const { group, body, sealMesh } = createMonsterMesh(mdef);
+    const fp = mdef.footprint ?? 1;
     const baseY = mdef.y * TILE_SIZE;
-    group.position.set(mdef.x * TILE_SIZE, baseY, mdef.z * TILE_SIZE);
+    const cx = (mdef.x + (fp - 1) * 0.5) * TILE_SIZE;
+    const cz = (mdef.z + (fp - 1) * 0.5) * TILE_SIZE;
+    group.position.set(cx, baseY, cz);
     root.add(group);
     monsters.push({
       def: mdef,

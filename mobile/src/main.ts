@@ -1,7 +1,12 @@
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import './styles/main.css';
-import { GameEngine, type BattleRollResult, type TrapHitEvent } from './game/GameEngine';
+import {
+  GameEngine,
+  type BattleRollResult,
+  type BossIntroEvent,
+  type TrapHitEvent,
+} from './game/GameEngine';
 import { LEVELS, WORLDS } from './game/levels';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/storage';
@@ -62,6 +67,14 @@ const modalBackpack = $<HTMLElement>('modal-backpack');
 const modalPause = $<HTMLElement>('modal-pause');
 const modalResult = $<HTMLElement>('modal-result');
 
+// Boss Intro DOM
+const bossIntroOverlay = $<HTMLElement>('boss-intro-overlay');
+const bossIntroEmblem = $<HTMLDivElement>('boss-intro-emblem');
+const bossIntroTag = $<HTMLDivElement>('boss-intro-tag');
+const bossIntroName = $<HTMLHeadingElement>('boss-intro-name');
+const bossIntroTitle = $<HTMLParagraphElement>('boss-intro-title');
+const bossIntroAmbush = $<HTMLDivElement>('boss-intro-ambush');
+
 // Battle DOM
 const battleEnemyBadge = $<HTMLSpanElement>('battle-enemy-badge');
 const battleEnemyName = $<HTMLHeadingElement>('battle-enemy-name');
@@ -119,6 +132,24 @@ const hitVignette = $<HTMLDivElement>('hit-vignette');
 const damageCallout = $<HTMLDivElement>('damage-callout');
 let calloutTimer: number | null = null;
 
+function showBossIntro(ev: BossIntroEvent | null): void {
+  if (!ev) {
+    bossIntroOverlay.classList.add('hidden');
+    return;
+  }
+  bossIntroOverlay.classList.remove('hidden', 'variant-golem', 'variant-seraph', 'variant-dragon');
+  void bossIntroOverlay.offsetWidth;
+  bossIntroOverlay.classList.add(`variant-${ev.variant}`);
+  bossIntroEmblem.textContent =
+    ev.variant === 'golem' ? '🗿' : ev.variant === 'seraph' ? '⚔️' : '🐉';
+  bossIntroTag.textContent = `${ev.stageCode} · WORLD BOSS`;
+  bossIntroName.textContent = ev.name;
+  bossIntroTitle.textContent = ev.title;
+  bossIntroAmbush.textContent = ev.isCritAmbush
+    ? `⚡ 頂面 6 點先手暴擊！開場傷害 ${ev.openingDamage}`
+    : `🎲 頂面先手 ${ev.ambushDice} 點！開場傷害 ${ev.openingDamage}`;
+}
+
 function showTrapFeedback(ev: TrapHitEvent): void {
   hitVignette.classList.remove('flash-red', 'flash-orange', 'flash-purple');
   void hitVignette.offsetWidth;
@@ -159,7 +190,8 @@ const engine = new GameEngine(
     renderHud(hud, prevBattleId);
   },
   renderBattleResultAnimation,
-  showTrapFeedback
+  showTrapFeedback,
+  showBossIntro
 );
 
 engine.applySettings(settings);
@@ -396,12 +428,12 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
           ? '恭喜全破三大世界！'
           : `${hud.stageCode} 通關！`;
       resultSubtitle.textContent = hud.nextIsSameWorld
-        ? `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}（下一關延續道具並回血 +15 HP）`
+        ? `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}（下一關延續道具並回血 +5 HP）`
         : `步數：${hud.steps} 步 · 寶箱：${hud.chestsOpened}/${hud.chestsTotal}`;
       btnResultNext.textContent = hud.isTutorial
         ? '進入 1-1'
         : hud.nextIsSameWorld
-          ? '前往下一關（回血 +15）'
+          ? '前往下一關（回血 +5）'
           : '進入下一世界（滿血出發）';
       btnResultNext.classList.toggle('hidden', hud.isFinalVictory);
     } else {
@@ -419,6 +451,10 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
 
 // First gesture unlocks iOS audio context
 window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
+
+bossIntroOverlay.addEventListener('click', () => {
+  engine.skipBossIntro();
+});
 
 $('btn-play').addEventListener('click', () => {
   engine.startGame();

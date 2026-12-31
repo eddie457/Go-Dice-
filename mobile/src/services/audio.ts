@@ -222,6 +222,21 @@ class AudioService {
     this.tone(1046.5, 0.35, 'sine', 0.16, 0.24);
   }
 
+  /** Dramatic cinematic intro rumble + brass slam when entering a World Boss encounter */
+  playBossIntro(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    // Deep sub-bass impact boom + dramatic rising rumble
+    this.playNoise(0.55, 'lowpass', 900, 140, 0.42, 0, 1.1);
+    this.tone(73.42, 0.65, 'sawtooth', 0.28, 0);
+    this.tone(110, 0.55, 'triangle', 0.24, 0.04);
+    // Heroic warning brass triad swell
+    this.arpeggio([220, 261.63, 329.63, 440, 523.25], 0.075, 'sawtooth', 0.2);
+    // Final metallic slash chime
+    this.playNoise(0.2, 'bandpass', 2400, 900, 0.28, 0.42, 2.2);
+    this.tone(659.25, 0.45, 'triangle', 0.24, 0.42);
+  }
+
   playBattleStart(isBoss = false): void {
     if (isBoss) {
       this.playNoise(0.18, 'bandpass', 400, 1800, 0.28, 0, 1.2);
