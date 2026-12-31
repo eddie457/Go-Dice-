@@ -103,6 +103,20 @@ export interface BossIntroEvent {
   openingDamage: number;
 }
 
+export interface TeleportFlashEvent {
+  stageCode: string;
+  levelName: string;
+  worldIcon: string;
+}
+
+interface WarpAnim {
+  mode: 'out' | 'in';
+  elapsed: number;
+  duration: number;
+  basePos: THREE.Vector3;
+  arrivedBurstDone: boolean;
+}
+
 const DEFAULT_CAM_YAW = Math.PI / 12; // 15-degree subtle isometric angle for clear swipe alignment
 
 export class GameEngine {
@@ -118,6 +132,11 @@ export class GameEngine {
   private diceMesh: THREE.Mesh;
   private diceMaterials: THREE.MeshStandardMaterial[];
   private diceShadow: THREE.Mesh;
+  private warpBeamGroup: THREE.Group;
+  private warpOuterMat: THREE.MeshBasicMaterial;
+  private warpCoreMat: THREE.MeshBasicMaterial;
+  private warpRingMesh: THREE.Mesh;
+  private warpRingMat: THREE.MeshBasicMaterial;
 
   private currentLevel: LevelDef = LEVELS[0];
   private screen: HudSnapshot['screen'] = 'menu';
@@ -129,6 +148,8 @@ export class GameEngine {
   private rollAnim: RollAnim | null = null;
   private bumpAnim: BumpAnim | null = null;
   private recoilAnim: RecoilAnim | null = null;
+  private warpAnim: WarpAnim | null = null;
+  private pendingTeleportTimeout: number | null = null;
   private bufferedDir: [number, number] | null = null;
   private squashTimer = 0;
   private hurtFlashTimer = 0;
@@ -180,19 +201,22 @@ export class GameEngine {
   private onBattleEvent?: (res: BattleRollResult) => void;
   private onTrapHit?: (ev: TrapHitEvent) => void;
   private onBossIntro?: (ev: BossIntroEvent | null) => void;
+  private onTeleportFlash?: (ev: TeleportFlashEvent) => void;
 
   constructor(
     container: HTMLElement,
     onHudChange: (snapshot: HudSnapshot) => void,
     onBattleEvent?: (res: BattleRollResult) => void,
     onTrapHit?: (ev: TrapHitEvent) => void,
-    onBossIntro?: (ev: BossIntroEvent | null) => void
+    onBossIntro?: (ev: BossIntroEvent | null) => void,
+    onTeleportFlash?: (ev: TeleportFlashEvent) => void
   ) {
     this.container = container;
     this.onHudChange = onHudChange;
     this.onBattleEvent = onBattleEvent;
     this.onTrapHit = onTrapHit;
     this.onBossIntro = onBossIntro;
+    this.onTeleportFlash = onTeleportFlash;
 
     // Renderer tuned for crisp iOS Retina performance
     this.renderer = new THREE.WebGLRenderer({
@@ -259,6 +283,56 @@ export class GameEngine {
     this.scene.add(this.diceShadow);
     this.scene.add(this.diceGroup);
 
+    // 3D Vertical Teleport Warp Beam (reused for portal beam-up & stage beam-down)
+    this.warpBeamGroup = new THREE.Group();
+    this.warpOuterMat = new THREE.MeshBasicMaterial({
+      color: 0x7ce8ff,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const outerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 1.05, 16, 20, 1, true),
+      this.warpOuterMat
+    );
+    outerBeam.position.y = 8;
+    this.warpBeamGroup.add(outerBeam);
+
+    this.warpCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6c4,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const coreBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.44, 16, 14, 1, true),
+      this.warpCoreMat
+    );
+    coreBeam.position.y = 8;
+    this.warpBeamGroup.add(coreBeam);
+
+    this.warpRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffd359,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.warpRingMesh = new THREE.Mesh(
+      new THREE.TorusGeometry(1.02, 0.085, 8, 28),
+      this.warpRingMat
+    );
+    this.warpRingMesh.rotation.x = Math.PI / 2;
+    this.warpRingMesh.position.y = 0.08;
+    this.warpBeamGroup.add(this.warpRingMesh);
+
+    this.warpBeamGroup.visible = false;
+    this.scene.add(this.warpBeamGroup);
+
     window.addEventListener('resize', this.handleResize);
 
     // Load Level 1 as live menu diorama backdrop
@@ -319,11 +393,17 @@ export class GameEngine {
   loadLevel(
     levelId: number,
     targetScreen: HudSnapshot['screen'] = 'playing',
-    carryOver = false
+    carryOver = false,
+    withWarpIn = false
   ): void {
     const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
     this.currentLevel = def;
     this.screen = targetScreen;
+
+    if (this.pendingTeleportTimeout !== null) {
+      window.clearTimeout(this.pendingTeleportTimeout);
+      this.pendingTeleportTimeout = null;
+    }
 
     // Clean old world
     if (this.world) {
@@ -351,6 +431,8 @@ export class GameEngine {
     this.rollAnim = null;
     this.bumpAnim = null;
     this.recoilAnim = null;
+    this.warpAnim = null;
+    this.warpBeamGroup.visible = false;
     this.bufferedDir = null;
     this.hurtFlashTimer = 0;
     this.camShakeTimer = 0;
@@ -380,11 +462,33 @@ export class GameEngine {
         : { heal: 1, lucky6: 1, shield: 1 };
     }
 
+    this.diceGroup.visible = true;
+    this.diceShadow.visible = true;
     this.diceMesh.quaternion.identity();
     this.diceMesh.scale.set(1, 1, 1);
     this.syncDiceToGrid();
 
-    this.camTarget.copy(this.diceGroup.position);
+    if (withWarpIn && targetScreen === 'playing') {
+      const basePos = this.diceGroup.position.clone();
+      this.warpAnim = {
+        mode: 'in',
+        elapsed: 0,
+        duration: 0.44,
+        basePos,
+        arrivedBurstDone: false,
+      };
+      this.warpBeamGroup.position.set(basePos.x, basePos.y - DICE_HALF, basePos.z);
+      this.warpBeamGroup.visible = true;
+      this.warpOuterMat.opacity = 0.52;
+      this.warpCoreMat.opacity = 0.85;
+      this.warpRingMat.opacity = 0.9;
+      this.warpRingMesh.scale.setScalar(1.3);
+      this.diceGroup.position.set(basePos.x, basePos.y + 4.8, basePos.z);
+      this.diceMesh.scale.set(0.16, 3.2, 0.16);
+      this.diceShadow.scale.setScalar(0.2);
+    }
+
+    this.camTarget.copy(this.warpAnim ? this.warpAnim.basePos : this.diceGroup.position);
     this.camYaw = DEFAULT_CAM_YAW;
     this.setCameraPreset(this.cameraPreset);
 
@@ -415,6 +519,34 @@ export class GameEngine {
     return 'island';
   }
 
+  private teleportToLevel(levelId: number, carryOver: boolean): void {
+    const nextDef = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
+    if (this.pendingTeleportTimeout !== null) {
+      window.clearTimeout(this.pendingTeleportTimeout);
+      this.pendingTeleportTimeout = null;
+    }
+
+    // Dismiss victory/pause modal immediately so the instant-teleport flash blasts over the 3D viewport
+    this.screen = 'playing';
+    this.emitHud();
+
+    const worldIcon =
+      nextDef.world === 1 ? '🏝' : nextDef.world === 2 ? '☁️' : nextDef.world === 3 ? '🌋' : '✨';
+    audio.playTeleportWarp();
+    void haptics.heavy();
+    this.onTeleportFlash?.({
+      stageCode: nextDef.stageCode,
+      levelName: nextDef.name,
+      worldIcon,
+    });
+
+    // Swap level at the exact peak of the white-gold warp flash (~230ms) and beam the die down!
+    this.pendingTeleportTimeout = window.setTimeout(() => {
+      this.pendingTeleportTimeout = null;
+      this.loadLevel(levelId, 'playing', carryOver, true);
+    }, 230);
+  }
+
   startGame(levelId?: number): void {
     audio.unlock();
     audio.playClick();
@@ -424,15 +556,14 @@ export class GameEngine {
         : !this.saveData.tutorialDone
           ? 0
           : 1;
-    this.loadLevel(id, 'playing', false);
+    this.loadLevel(id, 'playing', false, true);
   }
 
   skipTutorial(): void {
     audio.unlock();
-    audio.playClick();
     this.saveData.tutorialDone = true;
     persistSaveData(this.saveData);
-    this.loadLevel(1, 'playing', false);
+    this.teleportToLevel(1, false);
   }
 
   returnToMenu(): void {
@@ -440,11 +571,11 @@ export class GameEngine {
     this.activeBattle = null;
     this.activeMonsterRef = null;
     const backdropId = this.currentLevel.isTutorial ? 1 : this.currentLevel.id;
-    this.loadLevel(backdropId, 'menu', false);
+    this.loadLevel(backdropId, 'menu', false, false);
   }
 
   pauseGame(): void {
-    if (this.screen !== 'playing') return;
+    if (this.screen !== 'playing' || this.warpAnim || this.pendingTeleportTimeout !== null) return;
     audio.playClick();
     this.screen = 'paused';
     this.emitHud();
@@ -459,18 +590,18 @@ export class GameEngine {
 
   restartLevel(): void {
     audio.playClick();
-    this.loadLevel(this.currentLevel.id, 'playing', false);
+    this.loadLevel(this.currentLevel.id, 'playing', false, true);
   }
 
   nextLevel(): void {
-    audio.playClick();
+    if (this.pendingTeleportTimeout !== null) return;
     const maxId = LEVELS[LEVELS.length - 1].id;
     const nextId = Math.min(maxId, this.currentLevel.id + 1);
     const nextDef = LEVELS.find((l) => l.id === nextId);
     const sameWorld = Boolean(
       nextDef && !this.currentLevel.isTutorial && nextDef.world === this.currentLevel.world
     );
-    this.loadLevel(nextId, 'playing', sameWorld);
+    this.teleportToLevel(nextId, sameWorld);
   }
 
   /**
@@ -479,7 +610,15 @@ export class GameEngine {
    */
   rollScreenDirection(dir: 'up' | 'down' | 'left' | 'right'): void {
     audio.unlock();
-    if (this.screen !== 'playing' || this.activeBattle) return;
+    if (
+      this.screen !== 'playing' ||
+      this.activeBattle ||
+      this.pendingBossBattle ||
+      this.warpAnim ||
+      this.pendingTeleportTimeout !== null
+    ) {
+      return;
+    }
 
     // Camera looks toward (-sin(yaw), 0, -cos(yaw)) on the XZ plane
     const fwdX = -Math.sin(this.camYaw);
@@ -540,7 +679,16 @@ export class GameEngine {
   }
 
   requestRoll(dx: number, dz: number): void {
-    if (this.screen !== 'playing' || this.activeBattle || this.pendingBossBattle || !this.world) return;
+    if (
+      this.screen !== 'playing' ||
+      this.activeBattle ||
+      this.pendingBossBattle ||
+      this.warpAnim ||
+      this.pendingTeleportTimeout !== null ||
+      !this.world
+    ) {
+      return;
+    }
     if (this.rollAnim) {
       // Input buffer: queue 1 next roll so fast swiping feels responsive
       this.bufferedDir = [dx, dz];
@@ -910,11 +1058,33 @@ export class GameEngine {
       }
     }
 
-    // 3. Portal exit (if unlocked)
+    // 3. Portal exit (if unlocked) -> Beam-up teleport animation before victory modal!
     const [px, py, pz] = this.currentLevel.portal;
     if (this.world.portal.unlocked && px === gx && pz === gz && Math.abs(py - gy) < 0.5) {
-      this.handleLevelClear();
+      this.beginPortalWarpOut();
     }
+  }
+
+  private beginPortalWarpOut(): void {
+    if (this.warpAnim) return;
+    const basePos = this.diceGroup.position.clone();
+    this.warpAnim = {
+      mode: 'out',
+      elapsed: 0,
+      duration: 0.56,
+      basePos,
+      arrivedBurstDone: false,
+    };
+    this.warpBeamGroup.position.set(basePos.x, basePos.y - DICE_HALF, basePos.z);
+    this.warpBeamGroup.visible = true;
+    this.warpOuterMat.opacity = 0.52;
+    this.warpCoreMat.opacity = 0.85;
+    this.warpRingMat.opacity = 0.95;
+    this.warpRingMesh.scale.setScalar(0.8);
+    audio.playTeleportOut();
+    void haptics.medium();
+    this.spawnBurst(basePos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0x7ce8ff, 20);
+    this.spawnBurst(basePos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xffd359, 18);
   }
 
   private getRemainingGuardiansCount(): number {
@@ -1425,6 +1595,89 @@ export class GameEngine {
       }
     }
 
+    // 3c. 3D Teleport beam-up (portal exit) & beam-down materialize (stage arrival)
+    if (this.warpAnim) {
+      const w = this.warpAnim;
+      w.elapsed += dt;
+      const t = Math.min(1, w.elapsed / w.duration);
+
+      if (w.mode === 'out') {
+        // Accelerate upward, spin rapidly, stretch into a vertical light streak
+        const rise = t * t * t * 5.6;
+        const spin = t * t * Math.PI * 5.5;
+        const sxz = Math.max(0.12, 1 - t * 0.88);
+        const sy = 1 + t * t * 2.6;
+        this.diceGroup.position.set(w.basePos.x, w.basePos.y + rise, w.basePos.z);
+        this.diceGroup.rotation.y = spin;
+        this.diceMesh.scale.set(sxz, sy, sxz);
+        this.diceShadow.scale.setScalar(Math.max(0.05, 1 - t));
+
+        const beamFade = t < 0.72 ? 1 : (1 - t) / 0.28;
+        this.warpOuterMat.opacity = 0.54 * beamFade;
+        this.warpCoreMat.opacity = 0.86 * beamFade;
+        this.warpRingMat.opacity = 0.9 * (1 - t);
+        this.warpRingMesh.scale.setScalar(0.8 + t * 1.4);
+
+        if (t >= 1) {
+          this.warpAnim = null;
+          this.warpBeamGroup.visible = false;
+          this.diceGroup.visible = false;
+          this.diceShadow.visible = false;
+          this.diceGroup.rotation.y = 0;
+          this.handleLevelClear();
+        }
+      } else {
+        // Beam down from vertical light streak onto start tile with crisp squash-and-stretch settle
+        if (t < 0.62) {
+          const u = t / 0.62;
+          const easeOut = 1 - Math.pow(1 - u, 3);
+          const height = (1 - easeOut) * 4.8;
+          const sxz = 0.16 + easeOut * 0.84;
+          const sy = 3.2 - easeOut * 2.2;
+          this.diceGroup.position.set(w.basePos.x, w.basePos.y + height, w.basePos.z);
+          this.diceGroup.rotation.y = (1 - easeOut) * Math.PI * 3.5;
+          this.diceMesh.scale.set(sxz, sy, sxz);
+          this.diceShadow.scale.setScalar(0.2 + easeOut * 0.8);
+
+          this.warpOuterMat.opacity = 0.52 * (1 - u * 0.35);
+          this.warpCoreMat.opacity = 0.85 * (1 - u * 0.45);
+          this.warpRingMat.opacity = 0.9 * (1 - u * 0.2);
+          this.warpRingMesh.scale.setScalar(1.3 - u * 0.3);
+        } else {
+          if (!w.arrivedBurstDone) {
+            w.arrivedBurstDone = true;
+            audio.playTeleportArrive();
+            void haptics.medium();
+            this.spawnBurst(w.basePos.clone().add(new THREE.Vector3(0, 0.25, 0)), 0x7ce8ff, 18);
+            this.spawnBurst(w.basePos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0xffd359, 14);
+          }
+          const u = (t - 0.62) / 0.38;
+          const squash = Math.sin(u * Math.PI) * (1 - u * 0.5);
+          const sxz = 1 + squash * 0.26;
+          const sy = 1 - squash * 0.28;
+          this.diceGroup.position.copy(w.basePos);
+          this.diceGroup.rotation.y = 0;
+          this.diceMesh.scale.set(sxz, sy, sxz);
+          this.diceShadow.scale.setScalar(1);
+
+          const fade = 1 - u;
+          this.warpOuterMat.opacity = 0.34 * fade;
+          this.warpCoreMat.opacity = 0.48 * fade;
+          this.warpRingMat.opacity = 0.72 * fade;
+          this.warpRingMesh.scale.setScalar(1.0 + u * 1.15);
+        }
+
+        if (t >= 1) {
+          this.warpAnim = null;
+          this.warpBeamGroup.visible = false;
+          this.diceGroup.position.copy(w.basePos);
+          this.diceGroup.rotation.y = 0;
+          this.diceMesh.scale.set(1, 1, 1);
+          this.diceShadow.scale.setScalar(1);
+        }
+      }
+    }
+
     // 4. Monsters idle animation, Boss seal rotation & hit flash
     for (let i = 0; i < this.world.monsters.length; i++) {
       const m = this.world.monsters[i];
@@ -1887,7 +2140,9 @@ export class GameEngine {
     const inBossIntro = this.bossIntroTimer > 0 && this.bossIntroTarget !== null;
     const desiredTarget = inBossIntro
       ? this.bossIntroTarget!.clone()
-      : this.diceGroup.position.clone();
+      : this.warpAnim
+        ? this.warpAnim.basePos.clone()
+        : this.diceGroup.position.clone();
     this.camTarget.lerp(desiredTarget, Math.min(1, dt * (inBossIntro ? 9.5 : 7.5)));
 
     const effectiveDist = inBossIntro ? 12.8 : this.camDistance;

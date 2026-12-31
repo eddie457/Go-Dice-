@@ -366,6 +366,66 @@ class AudioService {
     this.arpeggio([392, 493.88, 587.33, 783.99, 987.77], 0.08, 'triangle', 0.24);
   }
 
+  /** Ascending beam-up shimmer when hero die warps into the golden portal */
+  playTeleportOut(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(1760, now + 0.44);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.5);
+
+    this.playNoise(0.36, 'bandpass', 600, 3400, 0.24, 0, 1.8);
+    this.arpeggio([587.33, 880, 1174.66, 1567.98], 0.055, 'triangle', 0.16);
+  }
+
+  /** Snappy instant-blink sci-fi/fantasy warp flash when jumping to next stage */
+  playTeleportWarp(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(980, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.14);
+    osc.frequency.exponentialRampToValueAtTime(1680, now + 0.34);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.4);
+
+    this.playNoise(0.28, 'highpass', 1400, 3800, 0.28, 0, 1.4);
+  }
+
+  /** Crisp crystal materialize chime when die beams down onto the new stage */
+  playTeleportArrive(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1240, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.16);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.22);
+
+    this.playDiceBounce(0.9);
+    this.arpeggio([659.25, 987.77, 1318.5], 0.045, 'sine', 0.16);
+  }
+
   playVictory(): void {
     this.arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.09, 'triangle', 0.28);
   }

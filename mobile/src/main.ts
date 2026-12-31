@@ -5,6 +5,7 @@ import {
   GameEngine,
   type BattleRollResult,
   type BossIntroEvent,
+  type TeleportFlashEvent,
   type TrapHitEvent,
 } from './game/GameEngine';
 import { LEVELS, WORLDS } from './game/levels';
@@ -75,6 +76,11 @@ const bossIntroName = $<HTMLHeadingElement>('boss-intro-name');
 const bossIntroTitle = $<HTMLParagraphElement>('boss-intro-title');
 const bossIntroAmbush = $<HTMLDivElement>('boss-intro-ambush');
 
+// Teleport Overlay DOM
+const teleportOverlay = $<HTMLDivElement>('teleport-overlay');
+const teleportDest = $<HTMLElement>('teleport-dest');
+let teleportHideTimer: number | null = null;
+
 // Battle DOM
 const battleEnemyBadge = $<HTMLSpanElement>('battle-enemy-badge');
 const battleEnemyName = $<HTMLHeadingElement>('battle-enemy-name');
@@ -131,6 +137,20 @@ const battleDice3d = new BattleDice3D(battleDieDisplay);
 const hitVignette = $<HTMLDivElement>('hit-vignette');
 const damageCallout = $<HTMLDivElement>('damage-callout');
 let calloutTimer: number | null = null;
+
+function showTeleportFlash(ev: TeleportFlashEvent): void {
+  teleportDest.textContent = `${ev.worldIcon} ${ev.stageCode} · ${ev.levelName}`;
+  teleportOverlay.classList.remove('hidden', 'active');
+  void teleportOverlay.offsetWidth;
+  teleportOverlay.classList.add('active');
+  if (teleportHideTimer !== null) {
+    window.clearTimeout(teleportHideTimer);
+  }
+  teleportHideTimer = window.setTimeout(() => {
+    teleportOverlay.classList.remove('active');
+    teleportOverlay.classList.add('hidden');
+  }, 700);
+}
 
 function showBossIntro(ev: BossIntroEvent | null): void {
   if (!ev) {
@@ -191,7 +211,8 @@ const engine = new GameEngine(
   },
   renderBattleResultAnimation,
   showTrapFeedback,
-  showBossIntro
+  showBossIntro,
+  showTeleportFlash
 );
 
 engine.applySettings(settings);

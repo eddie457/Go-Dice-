@@ -489,6 +489,140 @@ body {
   to { opacity: 1; transform: translateX(0) rotate(-2.2deg); }
 }
 
+/* ==================== INSTANT TELEPORTATION OVERLAY ==================== */
+
+.teleport-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.teleport-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 254, 245, 0.98) 0%,
+    rgba(165, 243, 252, 0.9) 46%,
+    rgba(56, 189, 248, 0.55) 100%
+  );
+  opacity: 0;
+}
+
+.teleport-overlay.active .teleport-flash {
+  animation: teleportFlashPeak 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.teleport-beam {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 50%;
+  width: 140px;
+  margin-left: -70px;
+  background: linear-gradient(
+    90deg,
+    rgba(124, 232, 255, 0) 0%,
+    rgba(124, 232, 255, 0.85) 28%,
+    rgba(255, 253, 240, 1) 50%,
+    rgba(255, 211, 89, 0.85) 72%,
+    rgba(255, 211, 89, 0) 100%
+  );
+  opacity: 0;
+}
+
+.teleport-overlay.active .teleport-beam {
+  animation: teleportBeamSlash 0.64s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.teleport-ring {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 215, 96, 0.95);
+  box-shadow: 0 0 28px rgba(124, 232, 255, 0.85), inset 0 0 18px rgba(255, 245, 190, 0.7);
+  opacity: 0;
+}
+
+.teleport-ring-2 {
+  border-color: rgba(124, 232, 255, 0.9);
+  border-width: 3px;
+}
+
+.teleport-overlay.active .teleport-ring {
+  animation: teleportRingBlast 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.teleport-overlay.active .teleport-ring-2 {
+  animation: teleportRingBlast 0.64s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+}
+
+.teleport-pill {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 11px 22px;
+  border-radius: 20px;
+  background: rgba(18, 30, 48, 0.86);
+  border: 2px solid rgba(124, 232, 255, 0.82);
+  box-shadow: 0 12px 32px rgba(14, 30, 52, 0.36), 0 0 24px rgba(124, 232, 255, 0.5);
+  opacity: 0;
+}
+
+.teleport-overlay.active .teleport-pill {
+  animation: teleportPillPop 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.teleport-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #7ce8ff;
+}
+
+.teleport-dest {
+  font-size: 17px;
+  font-weight: 800;
+  color: #fffdf7;
+  letter-spacing: 0.03em;
+}
+
+@keyframes teleportFlashPeak {
+  0% { opacity: 0; }
+  32% { opacity: 0.96; }
+  46% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+@keyframes teleportBeamSlash {
+  0% { opacity: 0; transform: scaleX(0.12); }
+  26% { opacity: 1; transform: scaleX(2.4); }
+  52% { opacity: 0.85; transform: scaleX(0.75); }
+  100% { opacity: 0; transform: scaleX(0.04); }
+}
+
+@keyframes teleportRingBlast {
+  0% { opacity: 0; transform: scale(0.35); }
+  28% { opacity: 1; }
+  100% { opacity: 0; transform: scale(4.2); }
+}
+
+@keyframes teleportPillPop {
+  0% { opacity: 0; transform: scale(0.78) translateY(8px); }
+  25% { opacity: 1; transform: scale(1.03) translateY(0); }
+  70% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(0.95) translateY(-10px); }
+}
+
 /* ==================== TOAST ==================== */
 
 .toast-banner {
