@@ -1,11 +1,6 @@
 import * as THREE from 'three';
 import type { ChestDef, LevelDef, MonsterDef, MovingPlatformDef, PropDef, ThemeType, TrapDef } from '../types';
-import {
-  createCloudSeaTexture,
-  createLavaSurfaceTexture,
-  createOceanSurfaceTexture,
-  createTileTexture,
-} from './textures';
+import { createTileTexture } from './textures';
 
 export const TILE_SIZE = 2;
 
@@ -147,56 +142,10 @@ export interface BuiltPortal {
   unlocked: boolean;
 }
 
-export interface FoamRingFx {
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
-  phase: number;
-  baseScaleX: number;
-  baseScaleZ: number;
-}
-
-export interface LavaBubbleFx {
-  mesh: THREE.Mesh;
-  ring: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
-  ringMat: THREE.MeshBasicMaterial;
-  phase: number;
-  speed: number;
-}
-
-export interface SunBeamFx {
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
-  phase: number;
-  baseOpacity: number;
-}
-
-export interface AmbientMoteFx {
-  mesh: THREE.Mesh;
-  baseX: number;
-  baseZ: number;
-  minY: number;
-  maxY: number;
-  speed: number;
-  phase: number;
-  sway: number;
-}
-
 export interface BuiltWorld {
-  theme: ThemeType;
   root: THREE.Group;
   water: THREE.Mesh;
-  waterMat: THREE.MeshStandardMaterial;
-  waterMap: THREE.CanvasTexture | null;
-  waterEmissiveMap: THREE.CanvasTexture | null;
   waterBaseY: Float32Array;
-  secondarySea: THREE.Mesh | null;
-  secondarySeaMap: THREE.CanvasTexture | null;
-  foamRings: FoamRingFx[];
-  lavaBubbles: LavaBubbleFx[];
-  subClouds: THREE.Group[];
-  sunBeams: SunBeamFx[];
-  ambientMotes: AmbientMoteFx[];
   clouds: THREE.Group[];
   platforms: BuiltPlatform[];
   monsters: BuiltMonster[];
@@ -1461,327 +1410,28 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
   // Sky dome
   root.add(createSkyBackdrop(palette));
 
-  const foamRings: FoamRingFx[] = [];
-  const lavaBubbles: LavaBubbleFx[] = [];
-  const subClouds: THREE.Group[] = [];
-  const sunBeams: SunBeamFx[] = [];
-  const ambientMotes: AmbientMoteFx[] = [];
-  let waterMap: THREE.CanvasTexture | null = null;
-  let waterEmissiveMap: THREE.CanvasTexture | null = null;
-  let secondarySea: THREE.Mesh | null = null;
-  let secondarySeaMap: THREE.CanvasTexture | null = null;
-
-  // Higher-resolution animated ocean / cloud-sea / magma-lake plane (wide enough for landscape aspect)
-  const waterGeo = new THREE.PlaneGeometry(260, 260, 52, 52);
+  // Animated stylized low-poly ocean plane
+  const waterGeo = new THREE.PlaneGeometry(240, 240, 44, 44);
   waterGeo.rotateX(-Math.PI / 2);
   const posAttr = waterGeo.attributes.position as THREE.BufferAttribute;
   const waterBaseY = new Float32Array(posAttr.count);
   for (let i = 0; i < posAttr.count; i++) {
     waterBaseY[i] = posAttr.getY(i);
   }
-
-  let waterMat: THREE.MeshStandardMaterial;
-  if (level.theme === 'dungeon') {
-    const lavaTex = createLavaSurfaceTexture();
-    waterMap = lavaTex.map;
-    waterEmissiveMap = lavaTex.emissiveMap;
-    waterMap.repeat.set(13, 13);
-    waterEmissiveMap.repeat.set(13, 13);
-    waterMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: waterMap,
-      emissive: 0xff6218,
-      emissiveMap: waterEmissiveMap,
-      emissiveIntensity: 1.15,
-      roughness: 0.52,
-      metalness: 0.08,
-      flatShading: false,
-    });
-  } else if (level.theme === 'sky') {
-    waterMap = createCloudSeaTexture();
-    waterMap.repeat.set(10, 10);
-    waterMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: waterMap,
-      emissive: 0x7cb8f0,
-      emissiveIntensity: 0.2,
-      roughness: 0.92,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.86,
-    });
-  } else {
-    waterMap = createOceanSurfaceTexture(level.theme === 'sunset');
-    waterMap.repeat.set(19, 19);
-    waterMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: waterMap,
-      emissive: level.theme === 'sunset' ? 0x3b2416 : 0x0b3a5c,
-      emissiveIntensity: 0.18,
-      roughness: 0.22,
-      metalness: 0.18,
-      transparent: true,
-      opacity: 0.93,
-    });
-  }
-
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: palette.water,
+    emissive: palette.waterEmissive ?? 0x000000,
+    emissiveIntensity: palette.waterEmissiveIntensity ?? 0,
+    roughness: level.theme === 'dungeon' ? 0.45 : 0.28,
+    metalness: 0.12,
+    flatShading: true,
+    transparent: true,
+    opacity: level.theme === 'dungeon' ? 0.96 : 0.92,
+  });
   const water = new THREE.Mesh(waterGeo, waterMat);
-  water.position.y = -3.85;
+  water.position.y = -3.8;
   water.receiveShadow = true;
   root.add(water);
-
-  // Theme-specific secondary depth sea, sun/glow, bubbles, sub-clouds, sunbeams & ambient motes
-  if (level.theme === 'sky') {
-    // Deeper parallax cloud deck below primary cloud waves
-    secondarySeaMap = createCloudSeaTexture();
-    secondarySeaMap.repeat.set(7.5, 7.5);
-    const deepCloudMat = new THREE.MeshBasicMaterial({
-      color: 0xdff0ff,
-      map: secondarySeaMap,
-      transparent: true,
-      opacity: 0.92,
-    });
-    secondarySea = new THREE.Mesh(new THREE.PlaneGeometry(275, 275, 1, 1), deepCloudMat);
-    secondarySea.rotation.x = -Math.PI / 2;
-    secondarySea.position.y = -6.4;
-    root.add(secondarySea);
-
-    // 3D volumetric low-altitude cumulus billows safely beneath the floating islands (y = -4.9..-2.7)
-    const subCloudMat = new THREE.MeshStandardMaterial({
-      color: 0xfffdf8,
-      emissive: 0xc2ddf7,
-      emissiveIntensity: 0.22,
-      roughness: 0.95,
-      flatShading: true,
-      transparent: true,
-      opacity: 0.88,
-    });
-    for (let i = 0; i < 24; i++) {
-      const cg = new THREE.Group();
-      const puffCount = 3 + (i % 3);
-      for (let p = 0; p < puffCount; p++) {
-        const r = 1.45 + ((i + p) % 3) * 0.72;
-        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), subCloudMat);
-        puff.position.set((p - 1) * 1.45, (p % 2) * 0.35, ((p + i) % 2 === 0 ? 0.45 : -0.45));
-        puff.scale.set(1.38, 0.56, 1.12);
-        cg.add(puff);
-      }
-      const angle = (i / 24) * Math.PI * 2 + (i % 3) * 0.2;
-      const radius = 8 + (i % 6) * 5.8;
-      const baseY = -4.6 + (i % 4) * 0.52;
-      cg.userData = {
-        baseX: Math.cos(angle) * radius,
-        baseZ: Math.sin(angle) * radius,
-        baseY,
-        driftSpeed: 0.7 + (i % 4) * 0.26,
-        phase: i * 0.9,
-      };
-      cg.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
-      root.add(cg);
-      subClouds.push(cg);
-    }
-
-    // Golden-white volumetric sunbeams slanting across the distant sky
-    const beamGeo = new THREE.ConeGeometry(4.2, 46, 12, 1, true);
-    for (let i = 0; i < 6; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xfff5d4,
-        transparent: true,
-        opacity: 0.085,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const beam = new THREE.Mesh(beamGeo, mat);
-      const a = -0.9 + i * 0.42;
-      beam.position.set(Math.sin(a) * 34 - 6, 11, -30 + Math.cos(a) * 8);
-      beam.rotation.z = -0.34;
-      beam.rotation.x = 0.14;
-      root.add(beam);
-      sunBeams.push({ mesh: beam, mat, phase: i * 1.15, baseOpacity: 0.075 + (i % 2) * 0.03 });
-    }
-
-    // Rising sunlit sky motes
-    const moteGeo = new THREE.OctahedronGeometry(0.13, 0);
-    const moteMat = new THREE.MeshBasicMaterial({
-      color: 0xfff6c4,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    for (let i = 0; i < 38; i++) {
-      const m = new THREE.Mesh(moteGeo, moteMat);
-      const angle = (i * 2.39996) % (Math.PI * 2);
-      const dist = 5 + (i % 9) * 3.1;
-      const baseX = Math.cos(angle) * dist;
-      const baseZ = Math.sin(angle) * dist;
-      const minY = -3.8;
-      const maxY = 12 + (i % 4) * 2;
-      m.position.set(baseX, minY + ((i * 1.7) % (maxY - minY)), baseZ);
-      root.add(m);
-      ambientMotes.push({
-        mesh: m,
-        baseX,
-        baseZ,
-        minY,
-        maxY,
-        speed: 0.55 + (i % 5) * 0.18,
-        phase: i * 0.7,
-        sway: 0.55 + (i % 3) * 0.28,
-      });
-    }
-  } else if (level.theme === 'dungeon') {
-    // Deep incandescent magma under-glow plane beneath the lava surface
-    secondarySea = new THREE.Mesh(
-      new THREE.PlaneGeometry(265, 265, 1, 1),
-      new THREE.MeshBasicMaterial({
-        color: 0xff3b00,
-        transparent: true,
-        opacity: 0.42,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    secondarySea.rotation.x = -Math.PI / 2;
-    secondarySea.position.y = -3.72;
-    root.add(secondarySea);
-
-    // Inflating & bursting glowing lava bubbles across the magma lake
-    const bubbleGeo = new THREE.SphereGeometry(0.65, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
-    const ringGeo = new THREE.RingGeometry(0.55, 0.92, 20);
-    ringGeo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + (i % 3) * 0.25;
-      const r = 7.5 + (i % 5) * 5.2;
-      const bx = Math.cos(a) * r;
-      const bz = Math.sin(a) * r;
-      const bMat = new THREE.MeshBasicMaterial({
-        color: 0xffa826,
-        transparent: true,
-        opacity: 0.9,
-      });
-      const bMesh = new THREE.Mesh(bubbleGeo, bMat);
-      bMesh.position.set(bx, -3.82, bz);
-      root.add(bMesh);
-
-      const rMat = new THREE.MeshBasicMaterial({
-        color: 0xffdc6b,
-        transparent: true,
-        opacity: 0.0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const rMesh = new THREE.Mesh(ringGeo, rMat);
-      rMesh.position.set(bx, -3.62, bz);
-      root.add(rMesh);
-
-      lavaBubbles.push({
-        mesh: bMesh,
-        ring: rMesh,
-        mat: bMat,
-        ringMat: rMat,
-        phase: (i * 0.37) % 1,
-        speed: 0.28 + (i % 4) * 0.08,
-      });
-    }
-
-    // Continuous rising volcanic embers & ash sparks
-    const emberGeo = new THREE.OctahedronGeometry(0.12, 0);
-    const emberMatHot = new THREE.MeshBasicMaterial({
-      color: 0xffb326,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const emberMatRed = new THREE.MeshBasicMaterial({
-      color: 0xff4c1a,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    for (let i = 0; i < 56; i++) {
-      const m = new THREE.Mesh(emberGeo, i % 3 === 0 ? emberMatHot : emberMatRed);
-      const angle = (i * 2.39996) % (Math.PI * 2);
-      const dist = 4 + (i % 10) * 2.8;
-      const baseX = Math.cos(angle) * dist;
-      const baseZ = Math.sin(angle) * dist;
-      const minY = -3.7;
-      const maxY = 11 + (i % 5) * 2.2;
-      m.position.set(baseX, minY + ((i * 2.1) % (maxY - minY)), baseZ);
-      root.add(m);
-      ambientMotes.push({
-        mesh: m,
-        baseX,
-        baseZ,
-        minY,
-        maxY,
-        speed: 1.05 + (i % 5) * 0.32,
-        phase: i * 0.63,
-        sway: 0.65 + (i % 4) * 0.25,
-      });
-    }
-  } else {
-    // ISLAND (meadow / sunset): Horizon sun disc + halo & sparkling sea-crest glints
-    const isSunset = level.theme === 'sunset';
-    const sunGroup = new THREE.Group();
-    const sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(isSunset ? 8.5 : 6.2, 28),
-      new THREE.MeshBasicMaterial({
-        color: isSunset ? 0xffe094 : 0xfffce0,
-        fog: false,
-      })
-    );
-    const sunHalo = new THREE.Mesh(
-      new THREE.CircleGeometry(isSunset ? 16 : 11.5, 28),
-      new THREE.MeshBasicMaterial({
-        color: isSunset ? 0xff9b54 : 0xffe9a6,
-        transparent: true,
-        opacity: isSunset ? 0.34 : 0.22,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-      })
-    );
-    sunHalo.position.z = -0.2;
-    sunGroup.add(sunDisc, sunHalo);
-    sunGroup.position.set(-22, isSunset ? 15 : 32, -88);
-    sunGroup.lookAt(0, 0, 0);
-    root.add(sunGroup);
-
-    // Sparkling sunlit ocean glints bobbing on the water surface
-    const glintGeo = new THREE.OctahedronGeometry(0.16, 0);
-    const glintMat = new THREE.MeshBasicMaterial({
-      color: isSunset ? 0xffe4a8 : 0xe8fbff,
-      transparent: true,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    for (let i = 0; i < 34; i++) {
-      const m = new THREE.Mesh(glintGeo, glintMat);
-      m.scale.set(2.2, 0.35, 0.9);
-      const angle = (i * 2.39996) % (Math.PI * 2);
-      const dist = 9 + (i % 9) * 3.8;
-      const baseX = Math.cos(angle) * dist;
-      const baseZ = Math.sin(angle) * dist;
-      m.position.set(baseX, -3.5, baseZ);
-      root.add(m);
-      ambientMotes.push({
-        mesh: m,
-        baseX,
-        baseZ,
-        minY: -3.55,
-        maxY: -3.25,
-        speed: 1.4 + (i % 4) * 0.45,
-        phase: i * 0.85,
-        sway: 0.35,
-      });
-    }
-  }
 
   // Soft stylized drifting clouds on distant outer-ring orbits (never cross islands or block camera)
   const clouds: THREE.Group[] = [];
@@ -1803,14 +1453,9 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
       cg.add(puff);
     }
     const angle = (i / 12) * Math.PI * 2 + (i % 2) * 0.18;
-    const isHighLayer = i % 3 === 0 || level.theme === 'dungeon';
-    const radius = isHighLayer ? 56 + (i % 3) * 8 : 44 + (i % 4) * 7;
-    const y =
-      level.theme === 'dungeon'
-        ? 18 + (i % 3) * 4
-        : isHighLayer
-          ? 26 + (i % 2) * 4
-          : -1.8 + (i % 3) * 1.1;
+    const isHighLayer = i % 3 === 0;
+    const radius = isHighLayer ? 52 + (i % 3) * 8 : 42 + (i % 4) * 7;
+    const y = isHighLayer ? 26 + (i % 2) * 4 : -1.8 + (i % 3) * 1.1;
     const angularSpeed = (isHighLayer ? 0.012 : 0.018) * (i % 2 === 0 ? 1 : -1);
     cg.userData = { angle, radius, baseY: y, angularSpeed };
     cg.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
@@ -1858,12 +1503,9 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
   });
 
   const tileTopGeo = new THREE.BoxGeometry(TILE_SIZE - 0.06, 0.34, TILE_SIZE - 0.06);
-  const foamRingGeo = new THREE.RingGeometry(0.84, 1.0, 28);
-  foamRingGeo.rotateX(-Math.PI / 2);
 
   // Build islands & register walkable tiles
-  for (let islandIdx = 0; islandIdx < level.islands.length; islandIdx++) {
-    const rect = level.islands[islandIdx];
+  for (const rect of level.islands) {
     const gy = rect.y ?? 0;
     const style = rect.style ?? 'grass';
     const pair = tileMats[style] ?? tileMats.grass;
@@ -1893,34 +1535,6 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
       taper.rotation.y = Math.PI / 6;
       taper.position.set(cx, gy * TILE_SIZE - underDepth - 1.15, cz);
       root.add(taper);
-
-      // Pulsing shoreline seafoam / magma heat rings around lower-tier island bases
-      if (gy <= 0.5 && (level.theme === 'meadow' || level.theme === 'sunset' || level.theme === 'dungeon')) {
-        const isLava = level.theme === 'dungeon';
-        for (let rIdx = 0; rIdx < 2; rIdx++) {
-          const fMat = new THREE.MeshBasicMaterial({
-            color: isLava ? 0xff9e2c : level.theme === 'sunset' ? 0xffe4bd : 0xe8fbff,
-            transparent: true,
-            opacity: isLava ? 0.42 : 0.55,
-            side: THREE.DoubleSide,
-            blending: isLava ? THREE.AdditiveBlending : THREE.NormalBlending,
-            depthWrite: false,
-          });
-          const fMesh = new THREE.Mesh(foamRingGeo, fMat);
-          fMesh.position.set(cx, -3.52 + rIdx * 0.03, cz);
-          const baseScaleX = islandW * 0.56;
-          const baseScaleZ = islandD * 0.56;
-          fMesh.scale.set(baseScaleX, 1, baseScaleZ);
-          root.add(fMesh);
-          foamRings.push({
-            mesh: fMesh,
-            mat: fMat,
-            phase: (islandIdx * 0.31 + rIdx * 0.5) % 1,
-            baseScaleX,
-            baseScaleZ,
-          });
-        }
-      }
     }
 
     for (let ix = 0; ix < rect.w; ix++) {
@@ -2075,20 +1689,9 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
   root.add(portal.group);
 
   return {
-    theme: level.theme,
     root,
     water,
-    waterMat,
-    waterMap,
-    waterEmissiveMap,
     waterBaseY,
-    secondarySea,
-    secondarySeaMap,
-    foamRings,
-    lavaBubbles,
-    subClouds,
-    sunBeams,
-    ambientMotes,
     clouds,
     platforms,
     monsters,

@@ -1603,132 +1603,18 @@ export class GameEngine {
 
   private updateWorld(dt: number): void {
     if (!this.world) return;
-    const theme = this.world.theme;
 
-    // 1. Animate ocean swells / billowing cloud sea / churning magma river + UV flow
+    // 1. Animate calm low-poly ocean waves
     const pos = this.world.water.geometry.attributes.position as THREE.BufferAttribute;
-    if (theme === 'dungeon') {
-      if (this.world.waterMap) {
-        this.world.waterMap.offset.x = (this.time * 0.032) % 1;
-        this.world.waterMap.offset.y = (this.time * 0.018) % 1;
-      }
-      if (this.world.waterEmissiveMap) {
-        this.world.waterEmissiveMap.offset.x = (this.time * 0.032) % 1;
-        this.world.waterEmissiveMap.offset.y = (this.time * 0.018) % 1;
-      }
-      this.world.waterMat.emissiveIntensity = 1.05 + Math.sin(this.time * 2.4) * 0.25;
-      for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vz = pos.getZ(i);
-        const swell =
-          Math.sin(vx * 0.09 + this.time * 0.9) * 0.22 +
-          Math.cos(vz * 0.11 - this.time * 0.72) * 0.18;
-        pos.setY(i, this.world.waterBaseY[i] + swell);
-      }
-    } else if (theme === 'sky') {
-      if (this.world.waterMap) {
-        this.world.waterMap.offset.x = (this.time * 0.022) % 1;
-        this.world.waterMap.offset.y = (this.time * 0.011) % 1;
-      }
-      if (this.world.secondarySeaMap) {
-        this.world.secondarySeaMap.offset.x = -(this.time * 0.014) % 1;
-        this.world.secondarySeaMap.offset.y = (this.time * 0.009) % 1;
-      }
-      for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vz = pos.getZ(i);
-        const billow =
-          Math.sin(vx * 0.08 + this.time * 0.65) * 0.42 +
-          Math.cos(vz * 0.09 + this.time * 0.52) * 0.36;
-        pos.setY(i, this.world.waterBaseY[i] + billow);
-      }
-    } else {
-      // Island meadow & sunset: dynamic multi-harmonic ocean swells + flowing caustics
-      if (this.world.waterMap) {
-        this.world.waterMap.offset.x = (this.time * 0.055) % 1;
-        this.world.waterMap.offset.y = (this.time * 0.028) % 1;
-      }
-      for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vz = pos.getZ(i);
-        const wave =
-          Math.sin(vx * 0.15 + this.time * 1.75) * 0.28 +
-          Math.cos(vz * 0.17 + this.time * 1.35) * 0.22 +
-          Math.sin((vx + vz) * 0.11 - this.time * 2.1) * 0.14;
-        pos.setY(i, this.world.waterBaseY[i] + wave);
-      }
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vz = pos.getZ(i);
+      const wave =
+        Math.sin(vx * 0.14 + this.time * 1.4) * 0.24 +
+        Math.cos(vz * 0.16 + this.time * 1.1) * 0.2;
+      pos.setY(i, this.world.waterBaseY[i] + wave);
     }
     pos.needsUpdate = true;
-
-    // 1b. Shoreline seafoam / magma heat rings pulsing around lower islands
-    for (const ring of this.world.foamRings) {
-      const cycle = (this.time * 0.38 + ring.phase) % 1;
-      const expand = 0.88 + cycle * 0.42;
-      ring.mesh.scale.set(ring.baseScaleX * expand, 1, ring.baseScaleZ * expand);
-      const fade = Math.sin(cycle * Math.PI);
-      ring.mat.opacity = (theme === 'dungeon' ? 0.38 : 0.52) * fade;
-    }
-
-    // 1c. Inflating & bursting glowing lava bubbles (Dungeon)
-    for (const b of this.world.lavaBubbles) {
-      const cycle = (this.time * b.speed + b.phase) % 1;
-      if (cycle < 0.78) {
-        const u = cycle / 0.78;
-        const grow = 0.18 + Math.sin(u * Math.PI * 0.5) * 1.15;
-        b.mesh.visible = true;
-        b.mesh.scale.set(grow, grow * (0.7 + u * 0.45), grow);
-        b.mat.opacity = 0.55 + u * 0.4;
-        b.ring.visible = false;
-      } else {
-        const pop = (cycle - 0.78) / 0.22;
-        b.mesh.visible = false;
-        b.ring.visible = true;
-        b.ring.scale.setScalar(0.9 + pop * 1.65);
-        b.ringMat.opacity = (1 - pop) * 0.82;
-      }
-    }
-
-    // 1d. Low-altitude 3D cumulus billows drifting below sky islands & sunbeams
-    for (const sc of this.world.subClouds) {
-      const u = sc.userData as {
-        baseX: number;
-        baseZ: number;
-        baseY: number;
-        driftSpeed: number;
-        phase: number;
-      };
-      const shift = ((this.time * u.driftSpeed + u.phase * 7) % 72) - 36;
-      sc.position.x = u.baseX + shift * 0.45;
-      sc.position.y = u.baseY + Math.sin(this.time * 0.7 + u.phase) * 0.32;
-      sc.position.z = u.baseZ + Math.cos(this.time * 0.35 + u.phase) * 1.2;
-    }
-    for (const sb of this.world.sunBeams) {
-      sb.mat.opacity = sb.baseOpacity * (0.65 + 0.35 * Math.sin(this.time * 0.9 + sb.phase));
-    }
-
-    // 1e. Ambient motes (rising volcanic embers, sunlit sky motes, ocean sparkle glints)
-    for (const mote of this.world.ambientMotes) {
-      if (theme === 'meadow' || theme === 'sunset') {
-        const twinkle = Math.max(0, Math.sin(this.time * mote.speed + mote.phase));
-        const sc = 0.25 + twinkle * 1.15;
-        mote.mesh.scale.set(2.2 * sc, 0.35 * sc, 0.9 * sc);
-        mote.mesh.position.y =
-          mote.minY + Math.sin(mote.baseX * 0.15 + this.time * 1.75) * 0.26;
-      } else {
-        const span = mote.maxY - mote.minY;
-        const raw = ((this.time * mote.speed + mote.phase * 3.1) % span);
-        const y = mote.minY + raw;
-        const norm = raw / span;
-        mote.mesh.position.set(
-          mote.baseX + Math.sin(this.time * 1.3 + mote.phase) * mote.sway,
-          y,
-          mote.baseZ + Math.cos(this.time * 1.1 + mote.phase) * mote.sway
-        );
-        mote.mesh.rotation.y += dt * 2.4;
-        const sc = Math.sin(norm * Math.PI) * (theme === 'dungeon' ? 1.15 : 0.95);
-        mote.mesh.scale.setScalar(Math.max(0.05, sc));
-      }
-    }
 
     // 2. Drifting sky clouds along distant outer-ring orbits (never obstruct view)
     for (let i = 0; i < this.world.clouds.length; i++) {
@@ -2218,7 +2104,7 @@ export class GameEngine {
   }
 
   private handleAbyssFallImpact(impactPos: THREE.Vector3, restoreQuat: THREE.Quaternion): void {
-    const theme = this.world?.theme ?? this.currentLevel.theme;
+    const theme = this.currentLevel.theme;
     audio.playFallImpact(theme);
     void haptics.heavy();
     this.camShakeTimer = 0.42;
