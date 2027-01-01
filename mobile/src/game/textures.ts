@@ -640,3 +640,239 @@ export function createTileTexture(
   tex.anisotropy = 4;
   return tex;
 }
+
+/**
+ * Seamless tileable ocean surface texture with stylized wave crests, caustics & sunlit glints.
+ */
+export function createOceanSurfaceTexture(isSunset: boolean): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = isSunset ? '#256c8f' : '#1f8ec4';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle turquoise / coral depth bands
+  for (let i = 0; i < 18; i++) {
+    const y = (i / 18) * size;
+    const h = 10 + (i % 3) * 6;
+    ctx.fillStyle = isSunset
+      ? i % 2 === 0 ? 'rgba(245, 166, 107, 0.14)' : 'rgba(18, 65, 96, 0.18)'
+      : i % 2 === 0 ? 'rgba(104, 224, 255, 0.18)' : 'rgba(12, 92, 140, 0.18)';
+    ctx.fillRect(0, y, size, h);
+  }
+
+  // Wrap-around helper for seamless strokes & foam arcs
+  const drawWrapped = (fn: (ox: number, oy: number) => void) => {
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        fn(ox, oy);
+      }
+    }
+  };
+
+  let seed = isSunset ? 7717 : 3137;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Stylized wave caustic ribbons
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 36; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 26 + rand() * 44;
+    const amp = 4 + rand() * 7;
+    const alpha = 0.18 + rand() * 0.28;
+    ctx.strokeStyle = isSunset
+      ? `rgba(255, 226, 178, ${alpha.toFixed(2)})`
+      : `rgba(218, 250, 255, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 2 + rand() * 2.8;
+
+    drawWrapped((ox, oy) => {
+      ctx.beginPath();
+      ctx.moveTo(x + ox, y + oy);
+      ctx.quadraticCurveTo(x + ox + len * 0.5, y + oy - amp, x + ox + len, y + oy);
+      ctx.stroke();
+    });
+  }
+
+  // Crisp sunlit sparkle glints on wave crests
+  for (let i = 0; i < 55; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 1.4 + rand() * 2.6;
+    ctx.fillStyle = isSunset ? 'rgba(255, 240, 200, 0.55)' : 'rgba(255, 255, 255, 0.62)';
+    drawWrapped((ox, oy) => {
+      ctx.beginPath();
+      ctx.ellipse(x + ox, y + oy, r * 2.1, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(13, 13);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Seamless billowing cloud-sea texture with sunlit ivory crests & soft cerulean troughs.
+ */
+export function createCloudSeaTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#c8e3fc';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 8821;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Layered wrap-around soft cumulus puffs
+  for (let i = 0; i < 42; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 24 + rand() * 44;
+    const isWarm = i % 4 === 0;
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const cx = x + ox;
+        const cy = y + oy;
+        if (cx + r < 0 || cx - r > size || cy + r < 0 || cy - r > size) continue;
+        const grad = ctx.createRadialGradient(cx - r * 0.18, cy - r * 0.2, r * 0.08, cx, cy, r);
+        if (isWarm) {
+          grad.addColorStop(0, 'rgba(255, 250, 232, 0.78)');
+          grad.addColorStop(0.55, 'rgba(255, 244, 218, 0.36)');
+          grad.addColorStop(1, 'rgba(200, 227, 252, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(255, 255, 255, 0.84)');
+          grad.addColorStop(0.58, 'rgba(235, 246, 255, 0.42)');
+          grad.addColorStop(1, 'rgba(186, 218, 250, 0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(7, 7);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Seamless Voronoi cellular molten magma texture with cooled dark basalt plates
+ * separated by glowing crimson-orange-gold lava veins.
+ */
+export function createLavaSurfaceTexture(): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d')!;
+  const cImg = cCtx.createImageData(size, size);
+
+  const emisCanvas = document.createElement('canvas');
+  emisCanvas.width = size;
+  emisCanvas.height = size;
+  const eCtx = emisCanvas.getContext('2d')!;
+  const eImg = eCtx.createImageData(size, size);
+
+  // Deterministic tileable cell centers
+  let seed = 6661;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const cellCount = 26;
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < cellCount; i++) {
+    pts.push([rand() * size, rand() * size]);
+  }
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let d1 = 1e9;
+      let d2 = 1e9;
+      for (let i = 0; i < cellCount; i++) {
+        let dx = Math.abs(x - pts[i][0]);
+        let dy = Math.abs(y - pts[i][1]);
+        if (dx > size * 0.5) dx = size - dx;
+        if (dy > size * 0.5) dy = size - dy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < d1) {
+          d2 = d1;
+          d1 = dist;
+        } else if (dist < d2) {
+          d2 = dist;
+        }
+      }
+
+      // Edge factor: small (d2 - d1) means right on a glowing magma fissure!
+      const edge = d2 - d1;
+      const crack = Math.max(0, Math.min(1, 1 - edge / 11.5));
+      const hotCore = Math.pow(crack, 2.2);
+      const midGlow = Math.pow(crack, 1.15);
+
+      const idx = (y * size + x) * 4;
+      // Basalt crust base -> bright orange-gold incandescent veins
+      const r = Math.min(255, Math.round(48 + midGlow * 198 + hotCore * 60));
+      const g = Math.min(255, Math.round(18 + midGlow * 86 + hotCore * 145));
+      const b = Math.min(255, Math.round(22 + hotCore * 62));
+
+      cImg.data[idx] = r;
+      cImg.data[idx + 1] = g;
+      cImg.data[idx + 2] = b;
+      cImg.data[idx + 3] = 255;
+
+      // Emissive map: dark crust stays dim while veins blaze brightly
+      eImg.data[idx] = Math.min(255, Math.round(28 + midGlow * 227));
+      eImg.data[idx + 1] = Math.min(255, Math.round(6 + midGlow * 115 + hotCore * 134));
+      eImg.data[idx + 2] = Math.min(255, Math.round(4 + hotCore * 75));
+      eImg.data[idx + 3] = 255;
+    }
+  }
+
+  cCtx.putImageData(cImg, 0, 0);
+  eCtx.putImageData(eImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(9, 9);
+  map.anisotropy = 4;
+
+  const emissiveMap = new THREE.CanvasTexture(emisCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.repeat.set(9, 9);
+  emissiveMap.anisotropy = 4;
+
+  return { map, emissiveMap };
+}
+

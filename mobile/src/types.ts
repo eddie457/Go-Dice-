@@ -134,6 +134,8 @@ export interface Inventory {
 
 export type DiceSkinId = 'classic' | 'plush' | 'glass';
 
+export type ScreenOrientationMode = 'auto' | 'portrait' | 'landscape';
+
 export interface GameSettings {
   bgmVolume: number;
   sfxVolume: number;
@@ -141,6 +143,7 @@ export interface GameSettings {
   haptics: boolean;
   cameraPreset: 'iso' | 'top';
   diceSkin: DiceSkinId;
+  screenOrientation: ScreenOrientationMode;
 }
 
 export interface LevelRecord {

@@ -11,7 +11,8 @@ export function attachInputControls(
   viewport: HTMLElement,
   engine: GameEngine,
   onPauseToggle: () => void,
-  onBattleRollShortcut: () => void
+  onBattleRollShortcut: () => void,
+  isRotatedLandscape: () => boolean = () => false
 ): () => void {
   const activePointers = new Map<number, { x: number; y: number }>();
   let swipeStart: { id: number; x: number; y: number; consumed: boolean } | null = null;
@@ -19,6 +20,14 @@ export function attachInputControls(
   let lastTwoCenter: { x: number; y: number } | null = null;
   let rightDragging = false;
   let lastRightPos = { x: 0, y: 0 };
+
+  const toVisualDelta = (rawDx: number, rawDy: number): [number, number] => {
+    if (isRotatedLandscape()) {
+      // Viewport is CSS rotated 90deg clockwise: visual +X = physical +Y, visual +Y = physical -X
+      return [rawDy, -rawDx];
+    }
+    return [rawDx, rawDy];
+  };
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button === 2) {
@@ -45,8 +54,7 @@ export function attachInputControls(
 
   const onPointerMove = (e: PointerEvent) => {
     if (rightDragging) {
-      const dx = e.clientX - lastRightPos.x;
-      const dy = e.clientY - lastRightPos.y;
+      const [dx, dy] = toVisualDelta(e.clientX - lastRightPos.x, e.clientY - lastRightPos.y);
       lastRightPos = { x: e.clientX, y: e.clientY };
       engine.orbitCamera(dx, dy);
       return;
@@ -56,8 +64,7 @@ export function attachInputControls(
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointers.size === 1 && swipeStart && swipeStart.id === e.pointerId && !swipeStart.consumed) {
-      const dx = e.clientX - swipeStart.x;
-      const dy = e.clientY - swipeStart.y;
+      const [dx, dy] = toVisualDelta(e.clientX - swipeStart.x, e.clientY - swipeStart.y);
       const dist = Math.hypot(dx, dy);
       if (dist >= 26) {
         swipeStart.consumed = true;
@@ -75,7 +82,8 @@ export function attachInputControls(
         engine.zoomCamera((lastPinchDist - dist) * 0.045);
       }
       if (lastTwoCenter) {
-        engine.orbitCamera(center.x - lastTwoCenter.x, center.y - lastTwoCenter.y);
+        const [odx, ody] = toVisualDelta(center.x - lastTwoCenter.x, center.y - lastTwoCenter.y);
+        engine.orbitCamera(odx, ody);
       }
       lastPinchDist = dist;
       lastTwoCenter = center;

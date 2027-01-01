@@ -88,10 +88,10 @@ export interface BattleRollResult {
 }
 
 export interface TrapHitEvent {
-  kind: TrapKind;
+  kind: TrapKind | 'fall';
   title: string;
   subtitle: string;
-  tone: 'red' | 'orange' | 'purple';
+  tone: 'red' | 'orange' | 'purple' | 'cyan';
 }
 
 export interface BossIntroEvent {
@@ -116,6 +116,16 @@ interface WarpAnim {
   duration: number;
   basePos: THREE.Vector3;
   arrivedBurstDone: boolean;
+}
+
+interface FallAnim {
+  startPos: THREE.Vector3;
+  vel: THREE.Vector3;
+  axis: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  elapsed: number;
+  tipDuration: number;
+  splashed: boolean;
 }
 
 const DEFAULT_CAM_YAW = Math.PI / 12; // 15-degree subtle isometric angle for clear swipe alignment
@@ -148,11 +158,13 @@ export class GameEngine {
 
   // Player state
   private gridPos = new THREE.Vector3(0, 0, 2);
+  private lastSafeGrid = new THREE.Vector3(0, 0, 2);
   private faces: DiceFaceState = createInitialDiceFaces();
   private ridingPlatform: BuiltPlatform | null = null;
   private rollAnim: RollAnim | null = null;
   private bumpAnim: BumpAnim | null = null;
   private recoilAnim: RecoilAnim | null = null;
+  private fallAnim: FallAnim | null = null;
   private warpAnim: WarpAnim | null = null;
   private pendingTeleportTimeout: number | null = null;
   private bufferedDir: [number, number] | null = null;
@@ -465,12 +477,14 @@ export class GameEngine {
 
     // Reset transient player state
     this.gridPos.set(...def.start);
+    this.lastSafeGrid.copy(this.gridPos);
     this.preBattleGrid.copy(this.gridPos);
     this.faces = createInitialDiceFaces();
     this.ridingPlatform = null;
     this.rollAnim = null;
     this.bumpAnim = null;
     this.recoilAnim = null;
+    this.fallAnim = null;
     this.warpAnim = null;
     this.warpBeamGroup.visible = false;
     this.bufferedDir = null;
@@ -503,6 +517,8 @@ export class GameEngine {
     }
 
     this.diceGroup.visible = true;
+    this.diceGroup.rotation.set(0, 0, 0);
+    this.diceGroup.scale.set(1, 1, 1);
     this.diceShadow.visible = true;
     this.diceMesh.quaternion.identity();
     this.diceMesh.scale.set(1, 1, 1);
@@ -513,7 +529,7 @@ export class GameEngine {
       this.warpAnim = {
         mode: 'in',
         elapsed: 0,
-        duration: 0.44,
+        duration: 0.42,
         basePos,
         arrivedBurstDone: false,
       };
@@ -523,8 +539,8 @@ export class GameEngine {
       this.warpCoreMat.opacity = 0.85;
       this.warpRingMat.opacity = 0.9;
       this.warpRingMesh.scale.setScalar(1.3);
-      this.diceGroup.position.set(basePos.x, basePos.y + 4.8, basePos.z);
-      this.diceMesh.scale.set(0.16, 3.2, 0.16);
+      this.diceGroup.position.set(basePos.x, basePos.y + 3.8, basePos.z);
+      this.diceGroup.scale.setScalar(0.02);
       this.diceShadow.scale.setScalar(0.2);
     }
 
@@ -615,7 +631,14 @@ export class GameEngine {
   }
 
   pauseGame(): void {
-    if (this.screen !== 'playing' || this.warpAnim || this.pendingTeleportTimeout !== null) return;
+    if (
+      this.screen !== 'playing' ||
+      this.warpAnim ||
+      this.fallAnim ||
+      this.pendingTeleportTimeout !== null
+    ) {
+      return;
+    }
     audio.playClick();
     this.screen = 'paused';
     this.emitHud();
@@ -655,6 +678,7 @@ export class GameEngine {
       this.activeBattle ||
       this.pendingBossBattle ||
       this.warpAnim ||
+      this.fallAnim ||
       this.pendingTeleportTimeout !== null
     ) {
       return;
@@ -724,6 +748,7 @@ export class GameEngine {
       this.activeBattle ||
       this.pendingBossBattle ||
       this.warpAnim ||
+      this.fallAnim ||
       this.pendingTeleportTimeout !== null ||
       !this.world
     ) {
@@ -782,11 +807,12 @@ export class GameEngine {
     // 2. Otherwise check static island tile at matching elevation (not blocked by a prop)
     let canMove = false;
     let landingY = ty;
+    let hitSolidObstacle = false;
     if (targetPlatform) {
       canMove = true;
       landingY = targetPlatform.currentGrid.y;
     } else {
-      // If currently riding a platform, only disembark when platform is close to grid center
+      // If currently riding a platform, only disembark safely when platform is close to grid center
       const platAligned =
         !this.ridingPlatform ||
         (Math.hypot(
@@ -797,26 +823,32 @@ export class GameEngine {
 
       const key = tileKey(tx, tz);
       const tileY = this.world.walkableTiles.get(key);
-      if (
-        platAligned &&
-        tileY !== undefined &&
-        Math.abs(tileY - ty) < 0.45 &&
-        !this.world.blockedTiles.has(key)
-      ) {
+      if (tileY !== undefined && Math.abs(tileY - ty) < 0.45 && this.world.blockedTiles.has(key)) {
+        hitSolidObstacle = true;
+      } else if (tileY !== undefined && tileY > ty + 0.45) {
+        // Higher cliff wall blocks movement
+        hitSolidObstacle = true;
+      } else if (platAligned && tileY !== undefined && Math.abs(tileY - ty) < 0.45) {
         canMove = true;
         landingY = tileY;
       }
     }
 
     if (!canMove) {
-      // Tactile bump feedback at edge or obstacle
-      this.bumpAnim = {
-        origin: this.diceGroup.position.clone(),
-        dir: new THREE.Vector3(dx, 0, dz),
-        elapsed: 0,
-        duration: 0.14,
-      };
-      void haptics.light();
+      if (hitSolidObstacle) {
+        // Tactile bump feedback only against physical props / cliff walls
+        this.bumpAnim = {
+          origin: this.diceGroup.position.clone(),
+          dir: new THREE.Vector3(dx, 0, dz),
+          elapsed: 0,
+          duration: 0.14,
+        };
+        void haptics.light();
+        return;
+      }
+
+      // No edge guard! Rolling off the platform plunges into the abyss and costs 1 life
+      this.beginFallOff(dx, dz);
       return;
     }
 
@@ -853,6 +885,31 @@ export class GameEngine {
       elapsed: 0,
       duration: ROLL_DURATION,
     };
+  }
+
+  private beginFallOff(dx: number, dz: number): void {
+    this.bufferedDir = null;
+    this.ridingPlatform = null;
+    const axis =
+      dx === 1
+        ? new THREE.Vector3(0, 0, -1)
+        : dx === -1
+          ? new THREE.Vector3(0, 0, 1)
+          : dz === 1
+            ? new THREE.Vector3(1, 0, 0)
+            : new THREE.Vector3(-1, 0, 0);
+
+    this.fallAnim = {
+      startPos: this.diceGroup.position.clone(),
+      vel: new THREE.Vector3(dx * 5.8, 1.8, dz * 5.8),
+      axis,
+      startQuat: this.diceMesh.quaternion.clone(),
+      elapsed: 0,
+      tipDuration: 0.14,
+      splashed: false,
+    };
+    audio.playFallWhoosh();
+    void haptics.medium();
   }
 
   /**
@@ -1001,6 +1058,9 @@ export class GameEngine {
   private finishRoll(anim: RollAnim): void {
     this.gridPos.copy(anim.targetGrid);
     this.ridingPlatform = anim.targetPlatform;
+    if (!anim.targetPlatform) {
+      this.lastSafeGrid.copy(anim.targetGrid);
+    }
     this.faces = rollDiceFaces(this.faces, anim.dx, anim.dz);
 
     // Snap quaternion cleanly to orthogonal axes so zero drift accumulates
@@ -1543,16 +1603,132 @@ export class GameEngine {
 
   private updateWorld(dt: number): void {
     if (!this.world) return;
+    const theme = this.world.theme;
 
-    // 1. Animate low-poly ocean waves
+    // 1. Animate ocean swells / billowing cloud sea / churning magma river + UV flow
     const pos = this.world.water.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vz = pos.getZ(i);
-      const wave = Math.sin(vx * 0.14 + this.time * 1.4) * 0.24 + Math.cos(vz * 0.16 + this.time * 1.1) * 0.2;
-      pos.setY(i, this.world.waterBaseY[i] + wave);
+    if (theme === 'dungeon') {
+      if (this.world.waterMap) {
+        this.world.waterMap.offset.x = (this.time * 0.032) % 1;
+        this.world.waterMap.offset.y = (this.time * 0.018) % 1;
+      }
+      if (this.world.waterEmissiveMap) {
+        this.world.waterEmissiveMap.offset.x = (this.time * 0.032) % 1;
+        this.world.waterEmissiveMap.offset.y = (this.time * 0.018) % 1;
+      }
+      this.world.waterMat.emissiveIntensity = 1.05 + Math.sin(this.time * 2.4) * 0.25;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        const swell =
+          Math.sin(vx * 0.09 + this.time * 0.9) * 0.22 +
+          Math.cos(vz * 0.11 - this.time * 0.72) * 0.18;
+        pos.setY(i, this.world.waterBaseY[i] + swell);
+      }
+    } else if (theme === 'sky') {
+      if (this.world.waterMap) {
+        this.world.waterMap.offset.x = (this.time * 0.022) % 1;
+        this.world.waterMap.offset.y = (this.time * 0.011) % 1;
+      }
+      if (this.world.secondarySeaMap) {
+        this.world.secondarySeaMap.offset.x = -(this.time * 0.014) % 1;
+        this.world.secondarySeaMap.offset.y = (this.time * 0.009) % 1;
+      }
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        const billow =
+          Math.sin(vx * 0.08 + this.time * 0.65) * 0.42 +
+          Math.cos(vz * 0.09 + this.time * 0.52) * 0.36;
+        pos.setY(i, this.world.waterBaseY[i] + billow);
+      }
+    } else {
+      // Island meadow & sunset: dynamic multi-harmonic ocean swells + flowing caustics
+      if (this.world.waterMap) {
+        this.world.waterMap.offset.x = (this.time * 0.055) % 1;
+        this.world.waterMap.offset.y = (this.time * 0.028) % 1;
+      }
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        const wave =
+          Math.sin(vx * 0.15 + this.time * 1.75) * 0.28 +
+          Math.cos(vz * 0.17 + this.time * 1.35) * 0.22 +
+          Math.sin((vx + vz) * 0.11 - this.time * 2.1) * 0.14;
+        pos.setY(i, this.world.waterBaseY[i] + wave);
+      }
     }
     pos.needsUpdate = true;
+
+    // 1b. Shoreline seafoam / magma heat rings pulsing around lower islands
+    for (const ring of this.world.foamRings) {
+      const cycle = (this.time * 0.38 + ring.phase) % 1;
+      const expand = 0.88 + cycle * 0.42;
+      ring.mesh.scale.set(ring.baseScaleX * expand, 1, ring.baseScaleZ * expand);
+      const fade = Math.sin(cycle * Math.PI);
+      ring.mat.opacity = (theme === 'dungeon' ? 0.38 : 0.52) * fade;
+    }
+
+    // 1c. Inflating & bursting glowing lava bubbles (Dungeon)
+    for (const b of this.world.lavaBubbles) {
+      const cycle = (this.time * b.speed + b.phase) % 1;
+      if (cycle < 0.78) {
+        const u = cycle / 0.78;
+        const grow = 0.18 + Math.sin(u * Math.PI * 0.5) * 1.15;
+        b.mesh.visible = true;
+        b.mesh.scale.set(grow, grow * (0.7 + u * 0.45), grow);
+        b.mat.opacity = 0.55 + u * 0.4;
+        b.ring.visible = false;
+      } else {
+        const pop = (cycle - 0.78) / 0.22;
+        b.mesh.visible = false;
+        b.ring.visible = true;
+        b.ring.scale.setScalar(0.9 + pop * 1.65);
+        b.ringMat.opacity = (1 - pop) * 0.82;
+      }
+    }
+
+    // 1d. Low-altitude 3D cumulus billows drifting below sky islands & sunbeams
+    for (const sc of this.world.subClouds) {
+      const u = sc.userData as {
+        baseX: number;
+        baseZ: number;
+        baseY: number;
+        driftSpeed: number;
+        phase: number;
+      };
+      const shift = ((this.time * u.driftSpeed + u.phase * 7) % 72) - 36;
+      sc.position.x = u.baseX + shift * 0.45;
+      sc.position.y = u.baseY + Math.sin(this.time * 0.7 + u.phase) * 0.32;
+      sc.position.z = u.baseZ + Math.cos(this.time * 0.35 + u.phase) * 1.2;
+    }
+    for (const sb of this.world.sunBeams) {
+      sb.mat.opacity = sb.baseOpacity * (0.65 + 0.35 * Math.sin(this.time * 0.9 + sb.phase));
+    }
+
+    // 1e. Ambient motes (rising volcanic embers, sunlit sky motes, ocean sparkle glints)
+    for (const mote of this.world.ambientMotes) {
+      if (theme === 'meadow' || theme === 'sunset') {
+        const twinkle = Math.max(0, Math.sin(this.time * mote.speed + mote.phase));
+        const sc = 0.25 + twinkle * 1.15;
+        mote.mesh.scale.set(2.2 * sc, 0.35 * sc, 0.9 * sc);
+        mote.mesh.position.y =
+          mote.minY + Math.sin(mote.baseX * 0.15 + this.time * 1.75) * 0.26;
+      } else {
+        const span = mote.maxY - mote.minY;
+        const raw = ((this.time * mote.speed + mote.phase * 3.1) % span);
+        const y = mote.minY + raw;
+        const norm = raw / span;
+        mote.mesh.position.set(
+          mote.baseX + Math.sin(this.time * 1.3 + mote.phase) * mote.sway,
+          y,
+          mote.baseZ + Math.cos(this.time * 1.1 + mote.phase) * mote.sway
+        );
+        mote.mesh.rotation.y += dt * 2.4;
+        const sc = Math.sin(norm * Math.PI) * (theme === 'dungeon' ? 1.15 : 0.95);
+        mote.mesh.scale.setScalar(Math.max(0.05, sc));
+      }
+    }
 
     // 2. Drifting sky clouds along distant outer-ring orbits (never obstruct view)
     for (let i = 0; i < this.world.clouds.length; i++) {
@@ -1635,21 +1811,31 @@ export class GameEngine {
       }
     }
 
-    // 3c. 3D Teleport beam-up (portal exit) & beam-down materialize (stage arrival)
+    // 3c. 3D Teleport beam-up (portal exit) & beam-down materialize (stage arrival / respawn)
+    // Uses strictly uniform diceGroup scaling so rotated dice & 3D fur/glass skins never deform or clip!
     if (this.warpAnim) {
       const w = this.warpAnim;
       w.elapsed += dt;
       const t = Math.min(1, w.elapsed / w.duration);
 
       if (w.mode === 'out') {
-        // Accelerate upward, spin rapidly, stretch into a vertical light streak
-        const rise = t * t * t * 5.6;
-        const spin = t * t * Math.PI * 5.5;
-        const sxz = Math.max(0.12, 1 - t * 0.88);
-        const sy = 1 + t * t * 2.6;
+        // Brief charge hover (0..0.22), then crisp uniform shrink + spin upward into the light pillar
+        let scale = 1;
+        let rise = 0;
+        if (t < 0.22) {
+          const u = t / 0.22;
+          scale = 1 + Math.sin(u * Math.PI * 0.5) * 0.08;
+          rise = u * 0.45;
+        } else {
+          const u = (t - 0.22) / 0.78;
+          const easeIn = u * u;
+          scale = Math.max(0.01, 1.08 * (1 - easeIn));
+          rise = 0.45 + easeIn * 4.2;
+        }
+        const spin = t * t * Math.PI * 4.5;
         this.diceGroup.position.set(w.basePos.x, w.basePos.y + rise, w.basePos.z);
         this.diceGroup.rotation.y = spin;
-        this.diceMesh.scale.set(sxz, sy, sxz);
+        this.diceGroup.scale.setScalar(scale);
         this.diceShadow.scale.setScalar(Math.max(0.05, 1 - t));
 
         const beamFade = t < 0.72 ? 1 : (1 - t) / 0.28;
@@ -1664,19 +1850,19 @@ export class GameEngine {
           this.diceGroup.visible = false;
           this.diceShadow.visible = false;
           this.diceGroup.rotation.y = 0;
+          this.diceGroup.scale.set(1, 1, 1);
           this.handleLevelClear();
         }
       } else {
-        // Beam down from vertical light streak onto start tile with crisp squash-and-stretch settle
-        if (t < 0.62) {
-          const u = t / 0.62;
+        // Clean uniform materialize descent onto target tile (zero non-uniform distortion)
+        if (t < 0.65) {
+          const u = t / 0.65;
           const easeOut = 1 - Math.pow(1 - u, 3);
-          const height = (1 - easeOut) * 4.8;
-          const sxz = 0.16 + easeOut * 0.84;
-          const sy = 3.2 - easeOut * 2.2;
+          const height = (1 - easeOut) * 3.8;
+          const uniformScale = Math.max(0.02, easeOut);
           this.diceGroup.position.set(w.basePos.x, w.basePos.y + height, w.basePos.z);
-          this.diceGroup.rotation.y = (1 - easeOut) * Math.PI * 3.5;
-          this.diceMesh.scale.set(sxz, sy, sxz);
+          this.diceGroup.rotation.y = (1 - easeOut) * Math.PI * 3.0;
+          this.diceGroup.scale.setScalar(uniformScale);
           this.diceShadow.scale.setScalar(0.2 + easeOut * 0.8);
 
           this.warpOuterMat.opacity = 0.52 * (1 - u * 0.35);
@@ -1691,13 +1877,14 @@ export class GameEngine {
             this.spawnBurst(w.basePos.clone().add(new THREE.Vector3(0, 0.25, 0)), 0x7ce8ff, 18);
             this.spawnBurst(w.basePos.clone().add(new THREE.Vector3(0, 0.45, 0)), 0xffd359, 14);
           }
-          const u = (t - 0.62) / 0.38;
-          const squash = Math.sin(u * Math.PI) * (1 - u * 0.5);
-          const sxz = 1 + squash * 0.26;
-          const sy = 1 - squash * 0.28;
+          const u = (t - 0.65) / 0.35;
+          // Gentle world-space elastic settle without deforming faces or clipping fur shells
+          const bounce = Math.sin(u * Math.PI) * (1 - u * 0.55);
+          const sxz = 1 + bounce * 0.09;
+          const sy = 1 - bounce * 0.1;
           this.diceGroup.position.copy(w.basePos);
           this.diceGroup.rotation.y = 0;
-          this.diceMesh.scale.set(sxz, sy, sxz);
+          this.diceGroup.scale.set(sxz, sy, sxz);
           this.diceShadow.scale.setScalar(1);
 
           const fade = 1 - u;
@@ -1712,7 +1899,7 @@ export class GameEngine {
           this.warpBeamGroup.visible = false;
           this.diceGroup.position.copy(w.basePos);
           this.diceGroup.rotation.y = 0;
-          this.diceMesh.scale.set(1, 1, 1);
+          this.diceGroup.scale.set(1, 1, 1);
           this.diceShadow.scale.setScalar(1);
         }
       }
@@ -1876,6 +2063,8 @@ export class GameEngine {
         !this.activeBattle &&
         !this.rollAnim &&
         !this.recoilAnim &&
+        !this.fallAnim &&
+        !this.warpAnim &&
         this.trapCooldown <= 0 &&
         Math.round(this.gridPos.x) === trap.def.x &&
         Math.round(this.gridPos.z) === trap.def.z &&
@@ -2028,8 +2217,121 @@ export class GameEngine {
     }
   }
 
+  private handleAbyssFallImpact(impactPos: THREE.Vector3, restoreQuat: THREE.Quaternion): void {
+    const theme = this.world?.theme ?? this.currentLevel.theme;
+    audio.playFallImpact(theme);
+    void haptics.heavy();
+    this.camShakeTimer = 0.42;
+    this.camShakeIntensity = 0.55;
+
+    if (theme === 'dungeon') {
+      this.spawnBurst(impactPos, 0xff5a1f, 26);
+      this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xffd15c, 18);
+    } else if (theme === 'sky') {
+      this.spawnBurst(impactPos, 0xffffff, 26);
+      this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.3, 0)), 0xbae6fd, 16);
+    } else {
+      this.spawnBurst(impactPos, 0x7ce8ff, 26);
+      this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xffffff, 18);
+    }
+
+    this.lives--;
+    this.livesLostThisRun++;
+    this.fallAnim = null;
+
+    const title =
+      theme === 'dungeon'
+        ? '🌋 墜落岩漿！生命 ♥ -1'
+        : theme === 'sky'
+          ? '☁️ 墜落雲海！生命 ♥ -1'
+          : '💦 墜落海中！生命 ♥ -1';
+    const tone: TrapHitEvent['tone'] =
+      theme === 'dungeon' ? 'orange' : theme === 'sky' ? 'cyan' : 'cyan';
+
+    if (this.lives <= 0) {
+      this.diceGroup.visible = false;
+      this.diceShadow.visible = false;
+      this.onTrapHit?.({
+        kind: 'fall',
+        title,
+        subtitle: '生命已全數耗盡！',
+        tone: 'red',
+      });
+      this.screen = 'gameover';
+      audio.playGameOver();
+      this.emitHud();
+      return;
+    }
+
+    this.onTrapHit?.({
+      kind: 'fall',
+      title,
+      subtitle: `已回到安全地點（剩餘生命 ♥ ${this.lives}）`,
+      tone,
+    });
+
+    // Respawn on the last safe solid island tile with a crisp uniform beam-in!
+    this.gridPos.copy(this.lastSafeGrid);
+    this.ridingPlatform = null;
+    this.diceGroup.visible = true;
+    this.diceShadow.visible = true;
+    this.diceGroup.rotation.set(0, 0, 0);
+    this.diceMesh.quaternion.copy(this.snapQuaternion(restoreQuat));
+    this.diceMesh.scale.set(1, 1, 1);
+    this.syncDiceToGrid();
+
+    const basePos = this.diceGroup.position.clone();
+    this.warpAnim = {
+      mode: 'in',
+      elapsed: 0,
+      duration: 0.36,
+      basePos,
+      arrivedBurstDone: false,
+    };
+    this.warpBeamGroup.position.set(basePos.x, basePos.y - DICE_HALF, basePos.z);
+    this.warpBeamGroup.visible = true;
+    this.warpOuterMat.opacity = 0.48;
+    this.warpCoreMat.opacity = 0.8;
+    this.warpRingMat.opacity = 0.85;
+    this.warpRingMesh.scale.setScalar(1.25);
+    this.diceGroup.position.set(basePos.x, basePos.y + 3.4, basePos.z);
+    this.diceGroup.scale.setScalar(0.02);
+    this.diceShadow.scale.setScalar(0.2);
+
+    this.hurtFlashTimer = 0.45;
+    this.hurtFlashColor.setHex(theme === 'dungeon' ? 0xff5a1f : 0x38bdf8);
+    this.emitHud();
+  }
+
   private updateDice(dt: number): void {
-    if (this.recoilAnim) {
+    if (this.fallAnim) {
+      const f = this.fallAnim;
+      f.elapsed += dt;
+      if (f.elapsed < f.tipDuration) {
+        // Tip over platform edge cleanly
+        const u = f.elapsed / f.tipDuration;
+        this.diceGroup.position.x = f.startPos.x + f.vel.x * f.elapsed * 0.55;
+        this.diceGroup.position.z = f.startPos.z + f.vel.z * f.elapsed * 0.55;
+        this.diceGroup.position.y = f.startPos.y + Math.sin(u * Math.PI) * 0.28 - u * u * 0.4;
+        const qTip = new THREE.Quaternion().setFromAxisAngle(f.axis, u * (Math.PI * 0.6));
+        this.diceMesh.quaternion.copy(qTip).multiply(f.startQuat);
+      } else {
+        // Gravity plunge & rapid tumble into the ocean / clouds / lava
+        f.vel.y -= 32 * dt;
+        this.diceGroup.position.addScaledVector(f.vel, dt);
+        const tumble = new THREE.Quaternion().setFromAxisAngle(f.axis, dt * 8.5);
+        this.diceMesh.quaternion.premultiply(tumble);
+      }
+      this.diceShadow.visible = false;
+
+      if (!f.splashed && this.diceGroup.position.y <= -3.75) {
+        f.splashed = true;
+        this.handleAbyssFallImpact(
+          new THREE.Vector3(this.diceGroup.position.x, -3.55, this.diceGroup.position.z),
+          f.startQuat
+        );
+      }
+    } else if (this.recoilAnim) {
       const r = this.recoilAnim;
       r.elapsed += dt;
       const t = Math.min(1, r.elapsed / r.duration);
@@ -2138,23 +2440,25 @@ export class GameEngine {
       this.glassCore.rotation.x += dt * 0.75;
     }
 
-    // Subtle squash-and-stretch on landing (skipped during warp stretch)
-    if (!this.warpAnim) {
+    // Subtle world-space vertical squash on landing via diceGroup (keeps rotated diceMesh undistorted!)
+    if (!this.warpAnim && !this.fallAnim) {
       if (this.squashTimer > 0) {
         this.squashTimer = Math.max(0, this.squashTimer - dt);
         const s = Math.sin((this.squashTimer / 0.14) * Math.PI);
-        this.diceMesh.scale.set(1 + s * 0.08, 1 - s * 0.11, 1 + s * 0.08);
+        this.diceGroup.scale.set(1 + s * 0.065, 1 - s * 0.085, 1 + s * 0.065);
       } else {
-        this.diceMesh.scale.set(1, 1, 1);
+        this.diceGroup.scale.set(1, 1, 1);
       }
     }
 
-    // Sync contact shadow
-    const groundY = (this.ridingPlatform ? this.ridingPlatform.currentGrid.y : this.gridPos.y) * TILE_SIZE;
-    this.diceShadow.position.set(this.diceGroup.position.x, groundY + 0.03, this.diceGroup.position.z);
-    const heightAbove = Math.max(0, this.diceGroup.position.y - DICE_HALF - groundY);
-    const shadowScale = Math.max(0.45, 1 - heightAbove * 0.22);
-    this.diceShadow.scale.setScalar(shadowScale);
+    // Sync contact shadow (hidden while plunging off platform)
+    if (!this.fallAnim) {
+      const groundY = (this.ridingPlatform ? this.ridingPlatform.currentGrid.y : this.gridPos.y) * TILE_SIZE;
+      this.diceShadow.position.set(this.diceGroup.position.x, groundY + 0.03, this.diceGroup.position.z);
+      const heightAbove = Math.max(0, this.diceGroup.position.y - DICE_HALF - groundY);
+      const shadowScale = Math.max(0.45, 1 - heightAbove * 0.22);
+      this.diceShadow.scale.setScalar(shadowScale);
+    }
   }
 
   private updateParticles(dt: number): void {
@@ -2195,7 +2499,13 @@ export class GameEngine {
       ? this.bossIntroTarget!.clone()
       : this.warpAnim
         ? this.warpAnim.basePos.clone()
-        : this.diceGroup.position.clone();
+        : this.fallAnim
+          ? new THREE.Vector3(
+              this.fallAnim.startPos.x,
+              Math.max(-1.2, this.diceGroup.position.y * 0.45),
+              this.fallAnim.startPos.z
+            )
+          : this.diceGroup.position.clone();
     this.camTarget.lerp(desiredTarget, Math.min(1, dt * (inBossIntro ? 9.5 : 7.5)));
 
     const effectiveDist = inBossIntro ? 12.8 : this.camDistance;
@@ -2222,6 +2532,10 @@ export class GameEngine {
     // Keep shadow frustum centered near hero die
     this.sunLight.position.set(this.camTarget.x + 16, this.camTarget.y + 28, this.camTarget.z + 14);
     this.sunLight.target.position.copy(this.camTarget);
+  }
+
+  resize(): void {
+    this.handleResize();
   }
 
   private handleResize = (): void => {

@@ -67,7 +67,7 @@
 
       <!-- TITLE MENU OVERLAY -->
       <section id="screen-menu" class="overlay-screen screen-menu">
-        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.4.1</span>
+        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.5.0</span>
         <div class="menu-header">
           <div class="emblem-die" id="menu-emblem-die" aria-hidden="true"></div>
           <h1 class="game-title">Go! Dice!</h1>
@@ -281,6 +281,17 @@
               <span>遊戲音效</span>
               <input id="opt-sfx" type="range" min="0" max="1" step="0.05" value="0.75" />
             </label>
+            <div class="setting-block">
+              <div class="setting-block-head">
+                <span>螢幕方向</span>
+                <span id="opt-orientation-hint" class="setting-subhint">自動跟隨手機旋轉</span>
+              </div>
+              <div id="opt-orientation-group" class="orientation-segment" role="radiogroup" aria-label="螢幕方向">
+                <button type="button" class="seg-btn active" data-orient="auto" id="opt-orient-auto">自動</button>
+                <button type="button" class="seg-btn" data-orient="portrait" id="opt-orient-portrait">直屏</button>
+                <button type="button" class="seg-btn" data-orient="landscape" id="opt-orient-landscape">橫屏</button>
+              </div>
+            </div>
             <label class="setting-toggle">
               <span>顯示觸控方向盤（含骰面預測）</span>
               <input id="opt-dpad" type="checkbox" checked />
@@ -289,7 +300,7 @@
               <span>iOS 觸覺震動回饋</span>
               <input id="opt-haptics" type="checkbox" checked />
             </label>
-            <p id="settings-version" class="settings-version">Go! Dice! v3.4.1</p>
+            <p id="settings-version" class="settings-version">Go! Dice! v3.5.0</p>
           </div>
         </div>
       </section>

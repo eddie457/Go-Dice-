@@ -11,7 +11,13 @@ import {
 import { LEVELS, WORLDS } from './game/levels';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/storage';
-import type { DiceSkinId, GameSettings, HudSnapshot, ItemType } from './types';
+import type {
+  DiceSkinId,
+  GameSettings,
+  HudSnapshot,
+  ItemType,
+  ScreenOrientationMode,
+} from './types';
 import { BattleDice3D } from './ui/battleDice3d';
 import { renderDiceSvg } from './ui/diceSvg';
 import { attachInputControls } from './ui/touchControls';
@@ -66,6 +72,7 @@ let battleLock = false;
 let activeWorldTab: 1 | 2 | 3 = 1;
 
 // DOM references
+const appShell = $<HTMLElement>('app');
 const canvasContainer = $<HTMLDivElement>('canvas-container');
 const toastBanner = $<HTMLDivElement>('toast-banner');
 const screenMenu = $<HTMLElement>('screen-menu');
@@ -151,6 +158,10 @@ const optBgm = $<HTMLInputElement>('opt-bgm');
 const optSfx = $<HTMLInputElement>('opt-sfx');
 const optDpad = $<HTMLInputElement>('opt-dpad');
 const optHaptics = $<HTMLInputElement>('opt-haptics');
+const optOrientationHint = $<HTMLSpanElement>('opt-orientation-hint');
+const orientBtns = Array.from(
+  document.querySelectorAll<HTMLButtonElement>('#opt-orientation-group .seg-btn')
+);
 const appVersionBadge = $<HTMLSpanElement>('app-version-badge');
 const settingsVersion = $<HTMLParagraphElement>('settings-version');
 
@@ -204,11 +215,11 @@ function showBossIntro(ev: BossIntroEvent | null): void {
 }
 
 function showTrapFeedback(ev: TrapHitEvent): void {
-  hitVignette.classList.remove('flash-red', 'flash-orange', 'flash-purple');
+  hitVignette.classList.remove('flash-red', 'flash-orange', 'flash-purple', 'flash-cyan');
   void hitVignette.offsetWidth;
   hitVignette.classList.add(`flash-${ev.tone}`);
 
-  damageCallout.classList.remove('hidden', 'tone-red', 'tone-orange', 'tone-purple');
+  damageCallout.classList.remove('hidden', 'tone-red', 'tone-orange', 'tone-purple', 'tone-cyan');
   void damageCallout.offsetWidth;
   damageCallout.innerHTML = `<strong>${ev.title}</strong><span>${ev.subtitle}</span>`;
   damageCallout.classList.add(`tone-${ev.tone}`);
@@ -248,8 +259,55 @@ const engine = new GameEngine(
   showTeleportFlash
 );
 
+function applyOrientationLayout(tryNativeLock = false): void {
+  const mode: ScreenOrientationMode = settings.screenOrientation ?? 'auto';
+  const isViewportPortrait = window.innerHeight >= window.innerWidth;
+
+  for (const btn of orientBtns) {
+    const active = btn.dataset.orient === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  optOrientationHint.textContent =
+    mode === 'portrait'
+      ? '單手直屏排版'
+      : mode === 'landscape'
+        ? isViewportPortrait
+          ? '橫向寬螢幕（已自動旋轉視口）'
+          : '橫向寬螢幕模式'
+        : '自動跟隨手機旋轉';
+
+  const forceRotate = mode === 'landscape' && isViewportPortrait;
+  const isLandscapeLayout = mode === 'landscape' || (mode === 'auto' && !isViewportPortrait);
+
+  appShell.classList.toggle('force-landscape-rotate', forceRotate);
+  appShell.classList.toggle('layout-landscape', isLandscapeLayout);
+
+  if (tryNativeLock) {
+    const orientApi = screen.orientation as ScreenOrientation & {
+      lock?: (orientation: string) => Promise<void>;
+      unlock?: () => void;
+    };
+    try {
+      if (mode === 'auto') {
+        orientApi?.unlock?.();
+      } else if (mode === 'portrait') {
+        void orientApi?.lock?.('portrait').catch(() => {});
+      } else if (mode === 'landscape') {
+        void orientApi?.lock?.('landscape').catch(() => {});
+      }
+    } catch {
+      // iOS Safari ignores screen.orientation.lock; CSS virtual rotation handles it cleanly
+    }
+  }
+
+  requestAnimationFrame(() => engine.resize());
+}
+
 engine.applySettings(settings);
 syncSettingsInputs();
+applyOrientationLayout(false);
 
 function syncSettingsInputs(): void {
   optBgm.value = String(settings.bgmVolume);
@@ -711,6 +769,21 @@ optHaptics.addEventListener('change', () => {
   engine.applySettings(settings);
 });
 
+for (const btn of orientBtns) {
+  btn.addEventListener('click', () => {
+    const mode = (btn.dataset.orient as ScreenOrientationMode) ?? 'auto';
+    audio.playClick();
+    settings.screenOrientation = mode;
+    saveSettings(settings);
+    applyOrientationLayout(true);
+  });
+}
+
+window.addEventListener('resize', () => applyOrientationLayout(false));
+window.addEventListener('orientationchange', () => {
+  window.setTimeout(() => applyOrientationLayout(false), 120);
+});
+
 // Touch gestures + Keyboard bindings
 attachInputControls(
   canvasContainer,
@@ -719,7 +792,8 @@ attachInputControls(
     if (latestHud?.screen === 'playing') engine.pauseGame();
     else if (latestHud?.screen === 'paused') engine.resumeGame();
   },
-  triggerBattleRoll
+  triggerBattleRoll,
+  () => appShell.classList.contains('force-landscape-rotate')
 );
 
 // Keep D-pad previews updated smoothly after camera orbit

@@ -426,6 +426,48 @@ class AudioService {
     this.arpeggio([659.25, 987.77, 1318.5], 0.045, 'sine', 0.16);
   }
 
+  /** Descending whistle-whoosh when the die tips off a platform edge */
+  playFallWhoosh(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(580, now);
+    osc.frequency.exponentialRampToValueAtTime(145, now + 0.46);
+    gain.gain.setValueAtTime(this.sfxVolume * 0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.5);
+
+    this.playNoise(0.34, 'bandpass', 1100, 320, 0.16, 0.04, 1.4);
+  }
+
+  /** Theme-aware abyss impact: ocean splash, cloud gust, or molten lava sizzle */
+  playFallImpact(theme: 'meadow' | 'sunset' | 'sky' | 'dungeon'): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    if (theme === 'dungeon') {
+      // Molten lava burst + sizzle
+      this.playNoise(0.45, 'lowpass', 3200, 380, 0.42, 0, 1.1);
+      this.tone(110, 0.34, 'sawtooth', 0.3, 0);
+      this.tone(72, 0.4, 'triangle', 0.26, 0.05);
+    } else if (theme === 'sky') {
+      // Deep airy wind burst
+      this.playNoise(0.38, 'bandpass', 950, 220, 0.32, 0, 0.9);
+      this.tone(240, 0.24, 'sine', 0.2, 0);
+      this.tone(160, 0.28, 'triangle', 0.18, 0.06);
+    } else {
+      // Crisp ocean splash + low water plunge thump
+      this.playNoise(0.42, 'bandpass', 2400, 480, 0.38, 0, 1.0);
+      this.playNoise(0.24, 'highpass', 1800, 900, 0.22, 0.05, 1.2);
+      this.tone(185, 0.18, 'sine', 0.28, 0);
+      this.tone(115, 0.24, 'triangle', 0.2, 0.06);
+    }
+  }
+
   playVictory(): void {
     this.arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.09, 'triangle', 0.28);
   }
