@@ -325,77 +325,121 @@ function makeGlassFaceTexture(value: number): {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
 
-  // Luminous crystal ice-blue glass pane base
-  const bg = ctx.createLinearGradient(0, 0, size, size);
-  bg.addColorStop(0, '#eefbff');
-  bg.addColorStop(0.45, '#bceeff');
-  bg.addColorStop(1, '#79d2fc');
-  ctx.fillStyle = bg;
+  // True Fresnel crystal glass body: ultra-clear center, richer refractive ice-cyan toward edges
+  const fresnel = ctx.createRadialGradient(
+    size * 0.45,
+    size * 0.42,
+    size * 0.08,
+    size * 0.5,
+    size * 0.5,
+    size * 0.72
+  );
+  fresnel.addColorStop(0, 'rgba(232, 252, 255, 0.24)');
+  fresnel.addColorStop(0.56, 'rgba(165, 232, 255, 0.36)');
+  fresnel.addColorStop(0.84, 'rgba(92, 200, 248, 0.54)');
+  fresnel.addColorStop(1, 'rgba(42, 152, 224, 0.72)');
+  ctx.fillStyle = fresnel;
   ctx.fillRect(0, 0, size, size);
 
-  // Crisp diagonal specular refraction bands
+  // Crisp multi-layer diagonal cut-glass specular reflection bands
   ctx.save();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+  const glare1 = ctx.createLinearGradient(0, 0, size * 0.45, size * 0.45);
+  glare1.addColorStop(0, 'rgba(255, 255, 255, 0.62)');
+  glare1.addColorStop(0.6, 'rgba(255, 255, 255, 0.24)');
+  glare1.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glare1;
   ctx.beginPath();
-  ctx.moveTo(24, 0);
-  ctx.lineTo(120, 0);
-  ctx.lineTo(0, 120);
-  ctx.lineTo(0, 24);
+  ctx.moveTo(14, 0);
+  ctx.lineTo(132, 0);
+  ctx.lineTo(0, 132);
+  ctx.lineTo(0, 14);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
   ctx.beginPath();
-  ctx.moveTo(176, 0);
-  ctx.lineTo(226, 0);
-  ctx.lineTo(0, 226);
-  ctx.lineTo(0, 176);
+  ctx.moveTo(164, 0);
+  ctx.lineTo(202, 0);
+  ctx.lineTo(0, 202);
+  ctx.lineTo(0, 164);
   ctx.closePath();
   ctx.fill();
+
+  // Subtle lower-right caustic bounce gleam
+  const caustic = ctx.createRadialGradient(
+    size * 0.82,
+    size * 0.82,
+    4,
+    size * 0.82,
+    size * 0.82,
+    size * 0.28
+  );
+  caustic.addColorStop(0, 'rgba(230, 252, 255, 0.45)');
+  caustic.addColorStop(1, 'rgba(230, 252, 255, 0)');
+  ctx.fillStyle = caustic;
+  ctx.fillRect(0, 0, size, size);
   ctx.restore();
 
-  // Frosted luminous crystal bevel border
-  const pad = 22;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-  ctx.lineWidth = 6;
+  // Precision double-cut crystal glass bevel borders (sharp white specular + internal refraction rim)
+  const pad = 20;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.lineWidth = 6.5;
   ctx.beginPath();
-  ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 40);
+  ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 42);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(14, 116, 174, 0.34)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(8, 56, 112, 0.44)';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.roundRect(pad + 8, pad + 8, size - (pad + 8) * 2, size - (pad + 8) * 2, 34);
+  ctx.roundRect(pad + 6, pad + 6, size - (pad + 6) * 2, size - (pad + 6) * 2, 36);
   ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(224, 250, 255, 0.72)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(pad + 10, pad + 10, size - (pad + 10) * 2, size - (pad + 10) * 2, 32);
+  ctx.stroke();
+
+  // Crisp top-left corner crystal sparkle glint
+  const glint = ctx.createRadialGradient(pad + 18, pad + 18, 1, pad + 18, pad + 18, 26);
+  glint.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  glint.addColorStop(0.45, 'rgba(224, 248, 255, 0.42)');
+  glint.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glint;
+  ctx.beginPath();
+  ctx.arc(pad + 18, pad + 18, 26, 0, Math.PI * 2);
+  ctx.fill();
 
   const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
   const pipRadius = value === 1 ? 50 : 30;
   const isRuby = value === 1 || value === 4;
 
+  // Much deeper, darker, 100%-opaque carved gemstone pips for jewel-like contrast on clear glass
   const palette = isRuby
     ? {
         rimLight: 'rgba(255, 255, 255, 0.96)',
-        rimDark: 'rgba(12, 74, 110, 0.36)',
-        deepWall: '#780b2a',
-        midFill: '#e11d48',
-        floorBounce: '#ff7399',
-        crescent: 'rgba(255, 232, 240, 0.72)',
+        rimDark: 'rgba(10, 32, 68, 0.56)',
+        deepWall: '#2b0109',
+        midFill: '#7d0622',
+        floorBounce: '#c2113a',
+        crescent: 'rgba(255, 198, 214, 0.66)',
       }
     : {
         rimLight: 'rgba(255, 255, 255, 0.96)',
-        rimDark: 'rgba(12, 74, 110, 0.36)',
-        deepWall: '#122263',
-        midFill: '#1d4ed8',
-        floorBounce: '#60a5fa',
-        crescent: 'rgba(224, 246, 255, 0.72)',
+        rimDark: 'rgba(6, 22, 54, 0.58)',
+        deepWall: '#020617',
+        midFill: '#0a1942',
+        floorBounce: '#183a7d',
+        crescent: 'rgba(186, 232, 255, 0.58)',
       };
 
   for (const [nx, ny] of pips) {
-    // Icy refractive outer ring so etched crystal pips stay jewel-crisp against transparent glass
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+    // Delicate frosted etched-glass rim collar so dark recessed pips look precision-engraved
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.64)';
     ctx.beginPath();
-    ctx.arc(nx * size, ny * size, pipRadius * 1.18, 0, Math.PI * 2);
+    ctx.arc(nx * size, ny * size, pipRadius * 1.15, 0, Math.PI * 2);
     ctx.fill();
 
     drawConcavePip(ctx, nx * size, ny * size, pipRadius, palette);
@@ -405,7 +449,7 @@ function makeGlassFaceTexture(value: number): {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
 
-  const { normalMap, roughnessMap } = buildRecessedMaps(size, pips, pipRadius, 0.08, 0.16, 0.85);
+  const { normalMap, roughnessMap } = buildRecessedMaps(size, pips, pipRadius, 0.03, 0.14, 0.92);
 
   return { map, normalMap, roughnessMap };
 }
@@ -427,16 +471,18 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshPhy
       return new THREE.MeshPhysicalMaterial({
         map,
         normalMap,
-        normalScale: new THREE.Vector2(1.35, 1.35),
+        normalScale: new THREE.Vector2(1.45, 1.45),
         roughnessMap,
         roughness: 0.9,
-        metalness: 0.08,
+        metalness: 0.06,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
+        clearcoatRoughness: 0.02,
+        reflectivity: 1.0,
+        ior: 1.52,
         transparent: true,
-        opacity: 0.76,
-        emissive: new THREE.Color(0x38bdf8),
-        emissiveIntensity: 0.13,
+        opacity: 1.0,
+        emissive: new THREE.Color(0x0ea5e9),
+        emissiveIntensity: 0.08,
       });
     }
     const { map, normalMap, roughnessMap } = makeClassicFaceTexture(faceVal);
@@ -455,7 +501,7 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshPhy
 
 /**
  * Builds extra 3D attachments mounted inside the hero dice mesh:
- *  - glassGroup: floating luminous crystal core + delicate inner orbit ring tucked cleanly inside the rounded crystal die
+ *  - glassGroup: delicate faceted crystal prism heart + internal refraction gleam inside the clear glass cube
  */
 export function createDiceSkinAccessories(diceSize: number): {
   glassGroup: THREE.Group;
@@ -463,37 +509,45 @@ export function createDiceSkinAccessories(diceSize: number): {
 } {
   const glassGroup = new THREE.Group();
 
+  // Subtle internal crystal refraction wireframe prism
   const innerPrism = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.OctahedronGeometry(diceSize * 0.34, 0)),
+    new THREE.EdgesGeometry(new THREE.OctahedronGeometry(diceSize * 0.31, 0)),
     new THREE.LineBasicMaterial({
-      color: 0xe6fbff,
+      color: 0xf0fcff,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.65,
     })
   );
+  innerPrism.renderOrder = 1;
   glassGroup.add(innerPrism);
 
+  // Delicate multifaceted diamond core glowing softly inside the clear glass
   const glassCore = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.34, 0),
-    new THREE.MeshStandardMaterial({
-      color: 0xe0f9ff,
+    new THREE.OctahedronGeometry(0.27, 0),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xe6fbff,
       emissive: 0x38bdf8,
-      emissiveIntensity: 1.45,
-      roughness: 0.08,
-      metalness: 0.38,
+      emissiveIntensity: 1.15,
+      roughness: 0.04,
+      metalness: 0.25,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
     })
   );
+  glassCore.renderOrder = 1;
   glassGroup.add(glassCore);
 
+  // Ultra-slim ice-crystal refractive halo ring
   const innerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.45, 0.028, 8, 24),
+    new THREE.TorusGeometry(0.38, 0.019, 8, 28),
     new THREE.MeshBasicMaterial({
-      color: 0xfff3b0,
+      color: 0xe0f8ff,
       transparent: true,
-      opacity: 0.76,
+      opacity: 0.68,
     })
   );
   innerRing.rotation.x = Math.PI * 0.35;
+  innerRing.renderOrder = 1;
   glassCore.add(innerRing);
 
   glassGroup.visible = false;

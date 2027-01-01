@@ -6,6 +6,7 @@ import {
   type BattleRollResult,
   type BossIntroEvent,
   type BossVictoryEvent,
+  type PlayerDeathEvent,
   type TeleportFlashEvent,
   type TrapHitEvent,
 } from './game/GameEngine';
@@ -44,8 +45,8 @@ const DICE_SKINS: DiceSkinMeta[] = [
     id: 'glass',
     name: '晶透玻璃骰',
     tag: '玻璃',
-    desc: '圓角冰藍水晶材質、內凹折射刻點與懸浮發光水晶核心',
-    accent: '#2394db',
+    desc: '高透切面琉璃玻璃、稜角折射高光與深色刻蝕凹點',
+    accent: '#0ea5e9',
   },
 ];
 
@@ -117,6 +118,14 @@ const bossVictoryEmblem = $<HTMLDivElement>('boss-victory-emblem');
 const bossVictoryTag = $<HTMLDivElement>('boss-victory-tag');
 const bossVictoryName = $<HTMLHeadingElement>('boss-victory-name');
 const bossVictoryTitle = $<HTMLParagraphElement>('boss-victory-title');
+
+// Player Death Overlay DOM (Tap to Dismiss)
+const playerDeathOverlay = $<HTMLElement>('player-death-overlay');
+const deathStageTag = $<HTMLDivElement>('death-stage-tag');
+const deathTitle = $<HTMLHeadingElement>('death-title');
+const deathHearts = $<HTMLDivElement>('death-hearts');
+const deathSubtitle = $<HTMLParagraphElement>('death-subtitle');
+const deathTapHint = $<HTMLDivElement>('death-tap-hint');
 
 // Teleport Overlay DOM
 const teleportOverlay = $<HTMLDivElement>('teleport-overlay');
@@ -239,6 +248,26 @@ function showBossVictory(ev: BossVictoryEvent | null): void {
   bossVictoryTitle.textContent = `${ev.title} 已被徹底擊潰`;
 }
 
+function showPlayerDeath(ev: PlayerDeathEvent | null): void {
+  if (!ev) {
+    playerDeathOverlay.classList.add('hidden');
+    return;
+  }
+  playerDeathOverlay.classList.remove('hidden');
+  void playerDeathOverlay.offsetWidth;
+  deathStageTag.textContent = `${ev.stageCode} · ${ev.levelName}`;
+  deathTitle.textContent = ev.isGameOver ? '生命值已歸零！' : '戰敗倒下！生命 ♥ -1';
+  const filled = Math.max(0, Math.min(ev.maxLives, ev.remainingLives));
+  deathHearts.textContent =
+    '♥'.repeat(filled) + '♡'.repeat(Math.max(0, ev.maxLives - filled));
+  deathSubtitle.textContent = ev.isGameOver
+    ? '所有生命值已耗盡，準備重新挑戰冒險'
+    : `剩餘生命 ♥ ${ev.remainingLives} / ${ev.maxLives}，將重新挑戰本關`;
+  deathTapHint.textContent = ev.isGameOver
+    ? '👆 點擊畫面查看結算'
+    : '👆 點擊畫面重新挑戰本關';
+}
+
 function showTrapFeedback(ev: TrapHitEvent): void {
   hitVignette.classList.remove('flash-red', 'flash-orange', 'flash-purple', 'flash-cyan');
   void hitVignette.offsetWidth;
@@ -286,7 +315,8 @@ const engine = new GameEngine(
   showTrapFeedback,
   showBossIntro,
   showTeleportFlash,
-  showBossVictory
+  showBossVictory,
+  showPlayerDeath
 );
 
 function applyOrientationLayout(tryNativeLock = false): void {
@@ -668,6 +698,10 @@ bossIntroOverlay.addEventListener('click', () => {
 
 bossVictoryOverlay.addEventListener('click', () => {
   engine.skipBossVictory();
+});
+
+playerDeathOverlay.addEventListener('click', () => {
+  engine.dismissPlayerDeath();
 });
 
 $('btn-play').addEventListener('click', () => {

@@ -1344,7 +1344,13 @@ body {
 }
 
 .battle-die-display.skin-glass .b3d-face {
-  box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.65), 0 0 12px rgba(56, 189, 248, 0.35);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.32), rgba(125, 211, 252, 0.14));
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.95),
+    inset 0 0 14px rgba(186, 238, 255, 0.62),
+    0 0 16px rgba(14, 165, 233, 0.36);
 }
 
 /* ==================== DICE SKIN SELECTOR MODAL ==================== */
@@ -2135,19 +2141,22 @@ body {
 }
 
 .app-shell.layout-landscape .boss-intro-banner,
-.app-shell.layout-landscape .boss-victory-banner {
+.app-shell.layout-landscape .boss-victory-banner,
+.app-shell.layout-landscape .death-banner {
   padding: 14px 20px;
   max-width: 400px;
 }
 
 .app-shell.layout-landscape .boss-intro-emblem,
-.app-shell.layout-landscape .boss-victory-emblem {
+.app-shell.layout-landscape .boss-victory-emblem,
+.app-shell.layout-landscape .death-emblem {
   font-size: 36px;
   margin-bottom: 2px;
 }
 
 .app-shell.layout-landscape .boss-intro-name,
-.app-shell.layout-landscape .boss-victory-name {
+.app-shell.layout-landscape .boss-victory-name,
+.app-shell.layout-landscape .death-title {
   font-size: 26px;
 }
 
@@ -2267,6 +2276,134 @@ body {
   font-weight: 800;
   box-shadow: 0 4px 16px rgba(251, 191, 36, 0.45);
 }
+
+.tap-continue-hint {
+  margin-top: 18px;
+  padding: 8px 20px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 22, 36, 0.76);
+  border: 1.5px solid rgba(255, 253, 245, 0.42);
+  color: #fffdf7;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  animation: tapHintPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tapHintPulse {
+  0%, 100% {
+    opacity: 0.85;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.03);
+  }
+}
+
+/* ==================== PLAYER DEATH OVERLAY (TAP TO DISMISS) ==================== */
+
+.player-death-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 28px) 18px calc(var(--safe-bottom) + 28px);
+  background: radial-gradient(circle at center, rgba(217, 56, 46, 0.32) 0%, rgba(16, 10, 18, 0.82) 100%);
+  cursor: pointer;
+  overflow: hidden;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.death-stripe {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  padding: 7px 0;
+  background: rgba(34, 12, 16, 0.92);
+  border-top: 2px solid #f87171;
+  border-bottom: 2px solid #f87171;
+  color: #fecaca;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-shadow: 0 0 12px rgba(248, 113, 113, 0.65);
+}
+
+.death-stripe-top {
+  top: calc(var(--safe-top) + 24px);
+  transform: rotate(-2deg);
+  animation: bossStripeSlideL 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.death-stripe-bottom {
+  bottom: calc(var(--safe-bottom) + 24px);
+  transform: rotate(-2deg);
+  animation: bossStripeSlideR 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.death-banner {
+  width: 100%;
+  max-width: 350px;
+  text-align: center;
+  padding: 22px 20px 20px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(36, 16, 24, 0.96), rgba(92, 18, 28, 0.94));
+  border: 2px solid #f87171;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 38px rgba(239, 68, 68, 0.42);
+  animation: bossBannerSlam 0.46s cubic-bezier(0.18, 1.18, 0.32, 1) forwards;
+}
+
+.death-emblem {
+  font-size: 46px;
+  line-height: 1;
+  margin-bottom: 6px;
+  filter: drop-shadow(0 6px 14px rgba(239, 68, 68, 0.55));
+}
+
+.death-stage-tag {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(248, 113, 113, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  margin-bottom: 8px;
+}
+
+.death-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+  color: #fff5f5;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.48);
+}
+
+.death-hearts {
+  margin: 10px 0 8px;
+  font-size: 22px;
+  letter-spacing: 0.2em;
+  color: #fb7185;
+  text-shadow: 0 2px 10px rgba(244, 63, 94, 0.55);
+}
+
+.death-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(254, 226, 226, 0.92);
+}
+
 
 
 

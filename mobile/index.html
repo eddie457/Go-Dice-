@@ -50,7 +50,7 @@
         </div>
       </section>
 
-      <!-- Theatrical World Boss Victory Finale Overlay -->
+      <!-- Theatrical World Boss Victory Finale Overlay (Tap to Continue) -->
       <section id="boss-victory-overlay" class="boss-victory-overlay hidden" role="status" aria-live="polite">
         <div class="boss-victory-stripe boss-victory-stripe-top" aria-hidden="true">
           <span>🏆 BOSS DEFEATED · 討伐成功 · VICTORY · 討伐成功 · BOSS DEFEATED</span>
@@ -62,9 +62,27 @@
           <p id="boss-victory-title" class="boss-victory-title">終焉炎帝已被徹底擊潰</p>
           <div class="boss-victory-reward">✨ 金色傳送門已開啟！</div>
         </div>
-        <div class="boss-intro-hint">點擊畫面繼續冒險</div>
+        <div class="tap-continue-hint">👆 點擊畫面繼續冒險</div>
         <div class="boss-victory-stripe boss-victory-stripe-bottom" aria-hidden="true">
           <span>✨ VICTORY · 討伐成功 · BOSS DEFEATED · 討伐成功 · VICTORY</span>
+        </div>
+      </section>
+
+      <!-- Player Death Overlay (Tap to Restart Stage / View Result) -->
+      <section id="player-death-overlay" class="player-death-overlay hidden" role="alert" aria-live="assertive">
+        <div class="death-stripe death-stripe-top" aria-hidden="true">
+          <span>💀 DEFEATED · 戰敗倒下 · LIFE -1 · 戰敗倒下 · DEFEATED</span>
+        </div>
+        <div class="death-banner">
+          <div class="death-emblem">💀</div>
+          <div id="death-stage-tag" class="death-stage-tag">1-1 · 戰敗倒下</div>
+          <h2 id="death-title" class="death-title">生命 ♥ -1</h2>
+          <div id="death-hearts" class="death-hearts">♥ ♥ ♥ ♥ ♡</div>
+          <p id="death-subtitle" class="death-subtitle">剩餘生命 ♥ 4，即將重啟本關</p>
+        </div>
+        <div id="death-tap-hint" class="tap-continue-hint">👆 點擊畫面重新挑戰本關</div>
+        <div class="death-stripe death-stripe-bottom" aria-hidden="true">
+          <span>💀 LIFE -1 · 戰敗倒下 · DEFEATED · 戰敗倒下 · LIFE -1</span>
         </div>
       </section>
 
@@ -85,7 +103,7 @@
 
       <!-- TITLE MENU OVERLAY -->
       <section id="screen-menu" class="overlay-screen screen-menu">
-        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.6.1</span>
+        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.6.2</span>
         <div class="menu-header">
           <div class="emblem-die" id="menu-emblem-die" aria-hidden="true"></div>
           <h1 class="game-title">Go! Dice!</h1>
@@ -322,7 +340,7 @@
               <span>iOS 觸覺震動回饋</span>
               <input id="opt-haptics" type="checkbox" checked />
             </label>
-            <p id="settings-version" class="settings-version">Go! Dice! v3.6.1</p>
+            <p id="settings-version" class="settings-version">Go! Dice! v3.6.2</p>
           </div>
         </div>
       </section>

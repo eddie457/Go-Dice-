@@ -611,15 +611,15 @@ export class PixelBattleArena {
       const heroSprite = isGlass ? HERO_GLASS : HERO_CLASSIC;
       const heroPal: Record<string, string> = isGlass
         ? {
-            b: '#14385c',
-            W: '#f0fcff',
-            C: '#b8f0ff',
-            c: '#6bd4fa',
-            d: '#3da8de',
-            B: '#102263',
-            S: '#3b82f6',
-            r: '#881337',
-            R: '#fb7185',
+            b: '#0c2d52',
+            W: '#ffffff',
+            C: '#d8f7ff',
+            c: '#8be2ff',
+            d: '#4bb8eb',
+            B: '#03081a',
+            S: '#153478',
+            r: '#3d0312',
+            R: '#a80d33',
           }
         : {
             b: '#2b241c',

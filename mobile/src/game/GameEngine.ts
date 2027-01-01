@@ -112,6 +112,14 @@ export interface BossVictoryEvent {
   stageCode: string;
 }
 
+export interface PlayerDeathEvent {
+  stageCode: string;
+  levelName: string;
+  remainingLives: number;
+  maxLives: number;
+  isGameOver: boolean;
+}
+
 export interface TeleportFlashEvent {
   stageCode: string;
   levelName: string;
@@ -139,8 +147,9 @@ interface FallAnim {
 interface DeathAnim {
   origin: THREE.Vector3;
   elapsed: number;
-  duration: number;
+  shatterAt: number;
   shattered: boolean;
+  overlayShown: boolean;
 }
 
 interface BossDefeatAnim {
@@ -246,6 +255,7 @@ export class GameEngine {
   private onBossIntro?: (ev: BossIntroEvent | null) => void;
   private onTeleportFlash?: (ev: TeleportFlashEvent) => void;
   private onBossVictory?: (ev: BossVictoryEvent | null) => void;
+  private onPlayerDeath?: (ev: PlayerDeathEvent | null) => void;
 
   constructor(
     container: HTMLElement,
@@ -254,7 +264,8 @@ export class GameEngine {
     onTrapHit?: (ev: TrapHitEvent) => void,
     onBossIntro?: (ev: BossIntroEvent | null) => void,
     onTeleportFlash?: (ev: TeleportFlashEvent) => void,
-    onBossVictory?: (ev: BossVictoryEvent | null) => void
+    onBossVictory?: (ev: BossVictoryEvent | null) => void,
+    onPlayerDeath?: (ev: PlayerDeathEvent | null) => void
   ) {
     this.container = container;
     this.onHudChange = onHudChange;
@@ -263,6 +274,7 @@ export class GameEngine {
     this.onBossIntro = onBossIntro;
     this.onTeleportFlash = onTeleportFlash;
     this.onBossVictory = onBossVictory;
+    this.onPlayerDeath = onPlayerDeath;
 
     // Renderer tuned for crisp iOS Retina performance
     this.renderer = new THREE.WebGLRenderer({
@@ -533,6 +545,7 @@ export class GameEngine {
     this.pendingBossBattle = null;
     this.onBossIntro?.(null);
     this.onBossVictory?.(null);
+    this.onPlayerDeath?.(null);
     if (!preserveLives) {
       this.livesLostThisRun = 0;
     }
@@ -1362,6 +1375,8 @@ export class GameEngine {
 
   skipBossVictory(): void {
     if (!this.bossDefeatAnim) return;
+    if (this.bossDefeatAnim.elapsed < 0.45) return;
+    audio.playClick();
     this.finishBossDefeatCutscene();
   }
 
@@ -1370,6 +1385,7 @@ export class GameEngine {
     if (!anim || !this.world) return;
     this.bossDefeatAnim = null;
     anim.mons.group.visible = false;
+    anim.mons.bodyMesh.position.set(0, 0, 0);
     anim.mons.bodyMesh.rotation.z = 0;
     this.onBossVictory?.(null);
 
@@ -1494,21 +1510,19 @@ export class GameEngine {
     this.deathAnim = {
       origin: this.diceGroup.position.clone(),
       elapsed: 0,
-      duration: 1.05,
+      shatterAt: 0.48,
       shattered: false,
+      overlayShown: false,
     };
-
-    const nextLives = Math.max(0, this.lives - 1);
-    this.onTrapHit?.({
-      kind: 'fall',
-      title: '💀 戰敗倒下！生命 ♥ -1',
-      subtitle:
-        nextLives > 0
-          ? `即將重啟本關（剩餘生命 ♥ ${nextLives}）`
-          : '生命值已全部歸零！',
-      tone: 'red',
-    });
     this.emitHud();
+  }
+
+  dismissPlayerDeath(): void {
+    if (!this.deathAnim) return;
+    if (!this.deathAnim.overlayShown || this.deathAnim.elapsed < 0.72) return;
+    audio.playClick();
+    this.onPlayerDeath?.(null);
+    this.completePlayerDeath();
   }
 
   private completePlayerDeath(): void {
@@ -1911,10 +1925,7 @@ export class GameEngine {
           );
         }
       }
-
-      if (t >= 1) {
-        this.finishBossDefeatCutscene();
-      }
+      // Stay on the Boss victory screen until the player taps to continue!
     }
 
     // 3c. 3D Teleport beam-up (portal exit) & beam-down materialize (stage arrival / respawn)
@@ -2415,11 +2426,10 @@ export class GameEngine {
     if (this.deathAnim) {
       const d = this.deathAnim;
       d.elapsed += dt;
-      const t = Math.min(1, d.elapsed / d.duration);
 
-      if (t < 0.45) {
+      if (d.elapsed < d.shatterAt) {
         // Violent quake + red glow swell before shattering
-        const u = t / 0.45;
+        const u = d.elapsed / d.shatterAt;
         const jitter = (0.14 + u * 0.2) * (1 - u * 0.15);
         this.diceGroup.position.set(
           d.origin.x + Math.sin(this.time * 72) * jitter,
@@ -2440,12 +2450,19 @@ export class GameEngine {
         this.spawnBurst(burstOrigin, 0xff3b2f, 28);
         this.spawnBurst(burstOrigin, skinColor, 24);
         this.spawnBurst(burstOrigin, 0x242834, 14);
+      } else if (!d.overlayShown && d.elapsed >= d.shatterAt + 0.14) {
+        d.overlayShown = true;
+        const nextLives = Math.max(0, this.lives - 1);
+        this.onPlayerDeath?.({
+          stageCode: this.currentLevel.stageCode,
+          levelName: this.currentLevel.name,
+          remainingLives: nextLives,
+          maxLives: MAX_LIVES,
+          isGameOver: nextLives <= 0,
+        });
       }
-
-      if (t >= 1) {
-        this.completePlayerDeath();
-        return;
-      }
+      // Stay on death overlay until the player taps the screen!
+      return;
     } else if (this.fallAnim) {
       const f = this.fallAnim;
       f.elapsed += dt;
