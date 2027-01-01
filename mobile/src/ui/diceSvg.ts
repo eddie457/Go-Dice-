@@ -22,29 +22,37 @@ export function renderDiceSvg(
   const r = clamped === 1 ? 14 : 9.2;
 
   if (skin === 'plush') {
-    const gid = `fuzzyGrad_${++svgGradUid}`;
-    const bg = highlight ? '#84c5ff' : '#58a0ee';
-    const stroke = highlight ? '#f0b429' : '#8fd0ff';
-    const circles = pips
-      .map(
-        ([cx, cy]) => `
-        <circle cx="${cx}" cy="${cy}" r="${r + 2.2}" fill="rgba(16,44,92,0.52)" />
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="#141821" />`
-      )
+    const gid = `pawBg_${++svgGradUid}`;
+    const stroke = highlight ? '#f0b429' : '#f48fb1';
+    const pawScale = clamped === 1 ? 23 : clamped === 6 ? 10.2 : 11.4;
+    const padColor = isAccent ? '#ff4d8d' : '#f25c94';
+    const paws = pips
+      .map(([cx, cy]) => {
+        const s = pawScale;
+        const oy = clamped === 1 ? 2.5 : 0.8;
+        return `
+        <g transform="translate(${cx}, ${cy + oy})">
+          <ellipse cx="${(-0.74 * s).toFixed(1)}" cy="${(-0.3 * s).toFixed(1)}" rx="${(0.24 * s).toFixed(1)}" ry="${(0.32 * s).toFixed(1)}" transform="rotate(-24 ${(-0.74 * s).toFixed(1)} ${(-0.3 * s).toFixed(1)})" fill="${padColor}" />
+          <ellipse cx="${(-0.26 * s).toFixed(1)}" cy="${(-0.7 * s).toFixed(1)}" rx="${(0.25 * s).toFixed(1)}" ry="${(0.33 * s).toFixed(1)}" transform="rotate(-9 ${(-0.26 * s).toFixed(1)} ${(-0.7 * s).toFixed(1)})" fill="${padColor}" />
+          <ellipse cx="${(0.26 * s).toFixed(1)}" cy="${(-0.7 * s).toFixed(1)}" rx="${(0.25 * s).toFixed(1)}" ry="${(0.33 * s).toFixed(1)}" transform="rotate(9 ${(0.26 * s).toFixed(1)} ${(-0.7 * s).toFixed(1)})" fill="${padColor}" />
+          <ellipse cx="${(0.74 * s).toFixed(1)}" cy="${(-0.3 * s).toFixed(1)}" rx="${(0.24 * s).toFixed(1)}" ry="${(0.32 * s).toFixed(1)}" transform="rotate(24 ${(0.74 * s).toFixed(1)} ${(-0.3 * s).toFixed(1)})" fill="${padColor}" />
+          <path d="M 0,${(-0.14 * s).toFixed(1)} C ${(0.34 * s).toFixed(1)},${(-0.14 * s).toFixed(1)} ${(0.62 * s).toFixed(1)},${(0.24 * s).toFixed(1)} ${(0.54 * s).toFixed(1)},${(0.54 * s).toFixed(1)} C ${(0.45 * s).toFixed(1)},${(0.78 * s).toFixed(1)} ${(0.14 * s).toFixed(1)},${(0.74 * s).toFixed(1)} 0,${(0.62 * s).toFixed(1)} C ${(-0.14 * s).toFixed(1)},${(0.74 * s).toFixed(1)} ${(-0.45 * s).toFixed(1)},${(0.78 * s).toFixed(1)} ${(-0.54 * s).toFixed(1)},${(0.54 * s).toFixed(1)} C ${(-0.62 * s).toFixed(1)},${(0.24 * s).toFixed(1)} ${(-0.34 * s).toFixed(1)},${(-0.14 * s).toFixed(1)} 0,${(-0.14 * s).toFixed(1)} Z" fill="${padColor}" />
+          <ellipse cx="${(-0.16 * s).toFixed(1)}" cy="${(0.28 * s).toFixed(1)}" rx="${(0.16 * s).toFixed(1)}" ry="${(0.09 * s).toFixed(1)}" transform="rotate(-18 ${(-0.16 * s).toFixed(1)} ${(0.28 * s).toFixed(1)})" fill="rgba(255,255,255,0.68)" />
+        </g>`;
+      })
       .join('');
 
     return `
       <svg viewBox="0 0 100 100" class="die-face-svg" aria-hidden="true">
         <defs>
-          <radialGradient id="${gid}" cx="40%" cy="35%" r="72%">
-            <stop offset="0%" stop-color="#9ad0ff" />
-            <stop offset="60%" stop-color="${bg}" />
-            <stop offset="100%" stop-color="#2f69b8" />
+          <radialGradient id="${gid}" cx="38%" cy="34%" r="74%">
+            <stop offset="0%" stop-color="#fffdfb" />
+            <stop offset="65%" stop-color="#fff0eb" />
+            <stop offset="100%" stop-color="#fad5de" />
           </radialGradient>
         </defs>
-        <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${gid})" stroke="${stroke}" stroke-width="4.5" stroke-dasharray="5 2.5" stroke-linecap="round" />
-        <path d="M16,22 L24,18 M74,16 L84,20 M14,52 L22,48 M78,56 L86,52 M22,82 L30,78 M68,84 L78,80 M44,16 L54,14 M46,86 L56,84" stroke="rgba(210,238,255,0.6)" stroke-width="2.4" stroke-linecap="round" />
-        ${circles}
+        <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${gid})" stroke="${stroke}" stroke-width="4.5" />
+        ${paws}
       </svg>
     `;
   }

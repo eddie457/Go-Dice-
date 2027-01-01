@@ -5,6 +5,7 @@ import {
   GameEngine,
   type BattleRollResult,
   type BossIntroEvent,
+  type BossVictoryEvent,
   type TeleportFlashEvent,
   type TrapHitEvent,
 } from './game/GameEngine';
@@ -20,6 +21,7 @@ import type {
 } from './types';
 import { BattleDice3D } from './ui/battleDice3d';
 import { renderDiceSvg } from './ui/diceSvg';
+import { PixelBattleArena } from './ui/pixelBattleArena';
 import { attachInputControls } from './ui/touchControls';
 
 interface DiceSkinMeta {
@@ -40,10 +42,10 @@ const DICE_SKINS: DiceSkinMeta[] = [
   },
   {
     id: 'plush',
-    name: '復古毛毛骰',
-    tag: '毛毛',
-    desc: '美式復古天空藍長毛絨毛造型，多層立體毛流包覆黑絨圓點',
-    accent: '#3b8ee6',
+    name: '貓掌肉球骰',
+    tag: '貓掌',
+    desc: '奶霜白圓潤骰身搭配粉紅立體貓掌肉球點數，每面都超療癒',
+    accent: '#f46095',
   },
   {
     id: 'glass',
@@ -116,6 +118,13 @@ const bossIntroName = $<HTMLHeadingElement>('boss-intro-name');
 const bossIntroTitle = $<HTMLParagraphElement>('boss-intro-title');
 const bossIntroAmbush = $<HTMLDivElement>('boss-intro-ambush');
 
+// Boss Victory Finale DOM
+const bossVictoryOverlay = $<HTMLElement>('boss-victory-overlay');
+const bossVictoryEmblem = $<HTMLDivElement>('boss-victory-emblem');
+const bossVictoryTag = $<HTMLDivElement>('boss-victory-tag');
+const bossVictoryName = $<HTMLHeadingElement>('boss-victory-name');
+const bossVictoryTitle = $<HTMLParagraphElement>('boss-victory-title');
+
 // Teleport Overlay DOM
 const teleportOverlay = $<HTMLDivElement>('teleport-overlay');
 const teleportDest = $<HTMLElement>('teleport-dest');
@@ -127,6 +136,7 @@ const battleEnemyName = $<HTMLHeadingElement>('battle-enemy-name');
 const battleEnemyHpFill = $<HTMLDivElement>('battle-enemy-hp-fill');
 const battleEnemyHpText = $<HTMLSpanElement>('battle-enemy-hp-text');
 const battleAmbushBanner = $<HTMLDivElement>('battle-ambush-banner');
+const pixelBattleCanvas = $<HTMLCanvasElement>('pixel-battle-arena');
 const battleDieDisplay = $<HTMLDivElement>('battle-die-display');
 const battleLog = $<HTMLDivElement>('battle-log');
 const battlePlayerHpFill = $<HTMLDivElement>('battle-player-hp-fill');
@@ -152,6 +162,7 @@ const resultStars = $<HTMLDivElement>('result-stars');
 const resultTitle = $<HTMLHeadingElement>('result-title');
 const resultSubtitle = $<HTMLParagraphElement>('result-subtitle');
 const btnResultNext = $<HTMLButtonElement>('btn-result-next');
+const btnResultRetry = $<HTMLButtonElement>('btn-result-retry');
 
 // Settings & Version DOM
 const optBgm = $<HTMLInputElement>('opt-bgm');
@@ -178,6 +189,7 @@ appVersionBadge.textContent = `v${__APP_VERSION__}`;
 settingsVersion.textContent = `Go! Dice! v${__APP_VERSION__}`;
 
 const battleDice3d = new BattleDice3D(battleDieDisplay, settings.diceSkin);
+const pixelArena = new PixelBattleArena(pixelBattleCanvas);
 const hitVignette = $<HTMLDivElement>('hit-vignette');
 const damageCallout = $<HTMLDivElement>('damage-callout');
 let calloutTimer: number | null = null;
@@ -214,6 +226,26 @@ function showBossIntro(ev: BossIntroEvent | null): void {
     : `🎲 頂面先手 ${ev.ambushDice} 點！開場傷害 ${ev.openingDamage}`;
 }
 
+function showBossVictory(ev: BossVictoryEvent | null): void {
+  if (!ev) {
+    bossVictoryOverlay.classList.add('hidden');
+    return;
+  }
+  bossVictoryOverlay.classList.remove(
+    'hidden',
+    'variant-golem',
+    'variant-seraph',
+    'variant-dragon'
+  );
+  void bossVictoryOverlay.offsetWidth;
+  bossVictoryOverlay.classList.add(`variant-${ev.variant}`);
+  bossVictoryEmblem.textContent =
+    ev.variant === 'golem' ? '🗿' : ev.variant === 'seraph' ? '⚔️' : '🐉';
+  bossVictoryTag.textContent = `${ev.stageCode} · WORLD BOSS DEFEATED`;
+  bossVictoryName.textContent = `${ev.name} · 擊破！`;
+  bossVictoryTitle.textContent = `${ev.title} 已被徹底擊潰`;
+}
+
 function showTrapFeedback(ev: TrapHitEvent): void {
   hitVignette.classList.remove('flash-red', 'flash-orange', 'flash-purple', 'flash-cyan');
   void hitVignette.offsetWidth;
@@ -233,10 +265,14 @@ function showTrapFeedback(ev: TrapHitEvent): void {
 }
 
 function renderBattleResultAnimation(res: BattleRollResult): void {
+  pixelArena.playTurnExchange(res);
+
   if (res.enemyDefeated) {
     battleLog.textContent = res.isCrit
       ? `⚡ 擲出 6 點暴擊！造成 ${res.damageDealt} 傷害，成功擊敗敵人！`
       : `🎲 擲出 ${res.rolled} 點，造成 ${res.damageDealt} 傷害，成功擊敗敵人！`;
+  } else if (res.playerDefeated) {
+    battleLog.textContent = `💀 擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，但遭致命反擊 -${res.enemyCounterDamage} HP！`;
   } else if (res.shieldBlocked) {
     battleLog.textContent = `擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害！🛡 鐵壁護盾完全格擋反擊！`;
   } else {
@@ -256,7 +292,8 @@ const engine = new GameEngine(
   renderBattleResultAnimation,
   showTrapFeedback,
   showBossIntro,
-  showTeleportFlash
+  showTeleportFlash,
+  showBossVictory
 );
 
 function applyOrientationLayout(tryNativeLock = false): void {
@@ -285,7 +322,7 @@ function applyOrientationLayout(tryNativeLock = false): void {
   appShell.classList.toggle('layout-landscape', isLandscapeLayout);
 
   const availH = forceRotate ? window.innerWidth : window.innerHeight;
-  const battleScale = Math.min(1, Math.max(0.54, (availH - 22) / 565));
+  const battleScale = Math.min(1, Math.max(0.48, (availH - 22) / 645));
   appShell.style.setProperty('--battle-scale', battleScale.toFixed(3));
 
   if (tryNativeLock) {
@@ -413,6 +450,7 @@ function applyDiceSkinChoice(skin: DiceSkinId): void {
   saveSettings(settings);
   engine.setDiceSkin(skin, true);
   battleDice3d.setSkin(skin);
+  pixelArena.setSkin(skin);
   menuEmblemDie.innerHTML = renderDiceSvg(6, true, skin);
   if (latestHud) {
     heroDieSvg.innerHTML = renderDiceSvg(latestHud.faces.top, latestHud.faces.top === 6, skin);
@@ -551,9 +589,18 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
 
     if (prevBattleId !== b.monsterId) {
       battleDice3d.setFaceInstant(b.ambushDice, b.isCritAmbush);
+      const openingDamage = b.isCritAmbush ? b.ambushDice + 3 : b.ambushDice;
+      pixelArena.startBattle({
+        theme: b.theme,
+        skin: settings.diceSkin,
+        kind: b.kind,
+        bossVariant: b.bossVariant,
+        ambushDamage: openingDamage,
+        isCritAmbush: b.isCritAmbush,
+      });
       battleAmbushBanner.textContent = b.isCritAmbush
-        ? `⚡ 頂面 6 點先手暴擊！開場已造成 ${b.ambushDice + 3} 傷害！`
-        : `🎲 翻滾先手 ${b.ambushDice} 點！開場已造成 ${b.ambushDice} 傷害`;
+        ? `⚡ 頂面 6 點先手暴擊！開場已造成 ${openingDamage} 傷害！`
+        : `🎲 翻滾先手 ${b.ambushDice} 點！開場已造成 ${openingDamage} 傷害`;
       battleLog.textContent = `敵人每次反擊造成 ${b.enemyDamage} 傷害，點擊擲骰攻擊！`;
     }
 
@@ -572,10 +619,13 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
     btnBattleRoll.textContent = b.isRolling
       ? b.enemyHp <= 0
         ? '勝利！'
-        : '骰子翻滾中⋯'
+        : hud.hp <= 0
+          ? '戰敗⋯'
+          : '骰子翻滾中⋯'
       : '擲骰攻擊';
   } else {
     battleDice3d.cancel();
+    pixelArena.stop();
     modalBattle.classList.add('hidden');
   }
 
@@ -599,11 +649,15 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
           ? '前往下一關（回血 +5）'
           : '進入下一世界（滿血出發）';
       btnResultNext.classList.toggle('hidden', hud.isFinalVictory);
+      btnResultRetry.textContent = '重玩本關';
     } else {
       resultStars.classList.add('hidden');
       resultTitle.textContent = '挑戰失敗';
-      resultSubtitle.textContent = '生命值已耗盡，重新調整骰面策略再試一次吧！';
+      resultSubtitle.textContent = hud.isTutorial
+        ? '生命值已歸零，重新挑戰新手教學吧！'
+        : '生命值（♥）已全數歸零！將回到第一關（1-1）重新冒險！';
       btnResultNext.classList.add('hidden');
+      btnResultRetry.textContent = hud.isTutorial ? '重新挑戰教學' : '回到 1-1 重新出發';
     }
   } else {
     modalResult.classList.add('hidden');
@@ -617,6 +671,10 @@ window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
 
 bossIntroOverlay.addEventListener('click', () => {
   engine.skipBossIntro();
+});
+
+bossVictoryOverlay.addEventListener('click', () => {
+  engine.skipBossVictory();
 });
 
 $('btn-play').addEventListener('click', () => {
@@ -713,7 +771,13 @@ $('btn-pause-settings').addEventListener('click', () => {
 $('btn-pause-menu').addEventListener('click', () => engine.returnToMenu());
 
 btnResultNext.addEventListener('click', () => engine.nextLevel());
-$('btn-result-retry').addEventListener('click', () => engine.restartLevel());
+btnResultRetry.addEventListener('click', () => {
+  if (latestHud?.screen === 'gameover') {
+    engine.retryFromGameOver();
+  } else {
+    engine.restartLevel();
+  }
+});
 $('btn-result-menu').addEventListener('click', () => engine.returnToMenu());
 
 // D-pad tactile buttons

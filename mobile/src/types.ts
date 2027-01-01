@@ -162,6 +162,8 @@ export interface ActiveBattle {
   monsterId: string;
   name: string;
   kind: MonsterDef['kind'];
+  bossVariant?: BossVariant;
+  theme: ThemeType;
   enemyHp: number;
   enemyMaxHp: number;
   enemyDamage: number;

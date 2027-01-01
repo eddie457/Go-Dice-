@@ -468,6 +468,38 @@ class AudioService {
     }
   }
 
+  /** Dramatic shattering fall + somber descending chord when player dies in battle/trap */
+  playPlayerDeath(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    this.playNoise(0.32, 'bandpass', 2400, 320, 0.34, 0, 1.3);
+    this.tone(330, 0.14, 'sawtooth', 0.24, 0);
+    this.tone(261.63, 0.16, 'sawtooth', 0.22, 0.11);
+    this.tone(196, 0.22, 'sawtooth', 0.22, 0.24);
+    this.tone(130.81, 0.42, 'triangle', 0.28, 0.38);
+  }
+
+  /** Multi-wave explosive crumble + triumphant heroic brass fanfare on World Boss defeat */
+  playBossDefeat(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    // 3 explosive crumble rumbles
+    this.playNoise(0.36, 'lowpass', 1800, 180, 0.38, 0, 1.1);
+    this.tone(88, 0.32, 'sawtooth', 0.26, 0);
+    this.playNoise(0.34, 'lowpass', 2200, 220, 0.36, 0.34, 1.2);
+    this.tone(98, 0.3, 'sawtooth', 0.24, 0.34);
+    this.playNoise(0.55, 'lowpass', 3200, 160, 0.44, 0.72, 1.0);
+    this.tone(65.41, 0.55, 'triangle', 0.3, 0.72);
+    // Heroic rising victory fanfare
+    const fanfare = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5];
+    fanfare.forEach((f, i) => {
+      const delay = 0.78 + i * 0.11;
+      const dur = i === fanfare.length - 1 ? 0.65 : 0.14;
+      this.tone(f, dur, 'triangle', 0.24, delay);
+      this.tone(f * 0.5, dur, 'sine', 0.16, delay);
+    });
+  }
+
   playVictory(): void {
     this.arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.09, 'triangle', 0.28);
   }

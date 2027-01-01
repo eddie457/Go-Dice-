@@ -142,6 +142,153 @@ function makeClassicFaceTexture(value: number): {
   return { map, bumpMap };
 }
 
+function drawCatPaw(
+  ctx: CanvasRenderingContext2D,
+  bctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  accentCoral: boolean
+): void {
+  const lightHex = accentCoral ? '#ffadc9' : '#ff9ec2';
+  const midHex = accentCoral ? '#ff5c93' : '#f25c94';
+  const deepHex = accentCoral ? '#d92f6c' : '#cf3873';
+
+  // Soft blush halo behind the paw print
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.28);
+  halo.addColorStop(0, 'rgba(255, 166, 200, 0.28)');
+  halo.addColorStop(1, 'rgba(255, 166, 200, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 1.28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Helper to paint one plump glossy pink bean (color + raised bump)
+  const paintBean = (
+    bx: number,
+    by: number,
+    rx: number,
+    ry: number,
+    rot: number
+  ) => {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(rot);
+
+    // Subtle warm drop shadow
+    ctx.fillStyle = 'rgba(170, 56, 98, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, ry * 0.16, rx * 1.04, ry * 1.02, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Plump glossy pink toe bean
+    const grad = ctx.createRadialGradient(-rx * 0.26, -ry * 0.3, rx * 0.08, 0, 0, Math.max(rx, ry) * 1.15);
+    grad.addColorStop(0, lightHex);
+    grad.addColorStop(0.58, midHex);
+    grad.addColorStop(1, deepHex);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glossy specular shine dot
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.beginPath();
+    ctx.ellipse(-rx * 0.28, -ry * 0.32, rx * 0.28, ry * 0.2, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Raised pillowy bump height for 3D squishy toe-bean highlight
+    bctx.save();
+    bctx.translate(bx, by);
+    bctx.rotate(rot);
+    const bGrad = bctx.createRadialGradient(0, 0, 1, 0, 0, Math.max(rx, ry));
+    bGrad.addColorStop(0, '#f4f4f4');
+    bGrad.addColorStop(0.75, '#cccccc');
+    bGrad.addColorStop(1, '#787878');
+    bctx.fillStyle = bGrad;
+    bctx.beginPath();
+    bctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.restore();
+  };
+
+  // 4 cute arched oval pink toe beans above the main palm pad
+  const toes: Array<[number, number, number, number, number]> = [
+    [-0.76, -0.32, 0.24, 0.32, -0.44],
+    [-0.27, -0.72, 0.25, 0.34, -0.15],
+    [0.27, -0.72, 0.25, 0.34, 0.15],
+    [0.76, -0.32, 0.24, 0.32, 0.44],
+  ];
+  for (const [ox, oy, rx, ry, rot] of toes) {
+    paintBean(cx + ox * r, cy + oy * r, rx * r, ry * r, rot);
+  }
+
+  // Main plump trilobed palm pad (heart-bean silhouette)
+  const drawMainPath = (targetCtx: CanvasRenderingContext2D, dy = 0) => {
+    const py = cy + r * 0.28 + dy;
+    targetCtx.beginPath();
+    targetCtx.moveTo(cx, py - r * 0.42);
+    targetCtx.bezierCurveTo(
+      cx + r * 0.34, py - r * 0.42,
+      cx + r * 0.62, py - r * 0.04,
+      cx + r * 0.54, py + r * 0.26
+    );
+    targetCtx.bezierCurveTo(
+      cx + r * 0.46, py + r * 0.52,
+      cx + r * 0.14, py + r * 0.48,
+      cx, py + r * 0.35
+    );
+    targetCtx.bezierCurveTo(
+      cx - r * 0.14, py + r * 0.48,
+      cx - r * 0.46, py + r * 0.52,
+      cx - r * 0.54, py + r * 0.26
+    );
+    targetCtx.bezierCurveTo(
+      cx - r * 0.62, py - r * 0.04,
+      cx - r * 0.34, py - r * 0.42,
+      cx, py - r * 0.42
+    );
+    targetCtx.closePath();
+  };
+
+  // Main pad shadow
+  ctx.fillStyle = 'rgba(170, 56, 98, 0.24)';
+  drawMainPath(ctx, r * 0.08);
+  ctx.fill();
+
+  // Main pad glossy fill
+  const mGrad = ctx.createRadialGradient(
+    cx - r * 0.18,
+    cy + r * 0.1,
+    r * 0.08,
+    cx,
+    cy + r * 0.28,
+    r * 0.68
+  );
+  mGrad.addColorStop(0, lightHex);
+  mGrad.addColorStop(0.56, midHex);
+  mGrad.addColorStop(1, deepHex);
+  ctx.fillStyle = mGrad;
+  drawMainPath(ctx, 0);
+  ctx.fill();
+
+  // Main pad highlight crescent
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.17, cy + r * 0.12, r * 0.17, r * 0.1, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Main pad raised bump height
+  const mbGrad = bctx.createRadialGradient(cx, cy + r * 0.28, r * 0.08, cx, cy + r * 0.28, r * 0.62);
+  mbGrad.addColorStop(0, '#f8f8f8');
+  mbGrad.addColorStop(0.75, '#cecece');
+  mbGrad.addColorStop(1, '#787878');
+  bctx.fillStyle = mbGrad;
+  drawMainPath(bctx, 0);
+  bctx.fill();
+}
+
 function makePlushFaceTexture(value: number): {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
@@ -152,115 +299,34 @@ function makePlushFaceTexture(value: number): {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Classic retro American sky-blue fuzzy dice plush base
-  const bg = ctx.createRadialGradient(size * 0.44, size * 0.38, 12, size * 0.5, size * 0.5, size * 0.74);
-  bg.addColorStop(0, '#72b8ff');
-  bg.addColorStop(0.58, '#4a90df');
-  bg.addColorStop(1, '#2d63ad');
+  // Soft milky-cream blush ceramic base
+  const bg = ctx.createRadialGradient(size * 0.42, size * 0.36, 14, size * 0.5, size * 0.5, size * 0.78);
+  bg.addColorStop(0, '#fffdfb');
+  bg.addColorStop(0.62, '#fff1ec');
+  bg.addColorStop(1, '#fad8df');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
+
+  // Cute soft pastel-pink rounded frame
+  ctx.strokeStyle = 'rgba(244, 128, 168, 0.42)';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, size - 20, size - 20, 32);
+  ctx.stroke();
 
   const bumpCanvas = document.createElement('canvas');
   bumpCanvas.width = size;
   bumpCanvas.height = size;
   const bctx = bumpCanvas.getContext('2d')!;
-  bctx.fillStyle = '#888888';
+  bctx.fillStyle = '#787878';
   bctx.fillRect(0, 0, size, size);
 
-  // Dense shaggy directional fur strands across the base core
-  let seed = value * 1301 + 73;
-  const nextRand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  for (let i = 0; i < 1400; i++) {
-    const x = nextRand() * size;
-    const y = nextRand() * size;
-    const len = 7 + nextRand() * 14;
-    const ang = -0.55 + (nextRand() - 0.5) * 1.4;
-    const x2 = x + Math.cos(ang) * len;
-    const y2 = y + Math.sin(ang) * len;
-
-    const r = nextRand();
-    ctx.strokeStyle =
-      r < 0.34
-        ? 'rgba(176, 224, 255, 0.52)'
-        : r < 0.68
-          ? 'rgba(72, 146, 228, 0.48)'
-          : 'rgba(26, 62, 118, 0.38)';
-    ctx.lineWidth = 1.6 + nextRand() * 1.8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-
-    bctx.strokeStyle = r < 0.5 ? '#ebebeb' : '#4a4a4a';
-    bctx.lineWidth = 2.0;
-    bctx.beginPath();
-    bctx.moveTo(x, y);
-    bctx.lineTo(x2, y2);
-    bctx.stroke();
-  }
-
-  // Deep velvety black felt pips nestled inside the shaggy blue fur
   const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
-  const pipRadius = value === 1 ? 35 : 22;
+  const isAccent = value === 1 || value === 4;
+  const pawScale = value === 1 ? 54 : value === 6 ? 24 : 27;
 
   for (const [nx, ny] of pips) {
-    const cx = nx * size;
-    const cy = ny * size;
-
-    // Soft dark fur cavity shadow around each felt dot
-    const cav = ctx.createRadialGradient(cx, cy, pipRadius * 0.7, cx, cy, pipRadius + 9);
-    cav.addColorStop(0, 'rgba(12, 28, 56, 0.78)');
-    cav.addColorStop(1, 'rgba(12, 28, 56, 0)');
-    ctx.fillStyle = cav;
-    ctx.beginPath();
-    ctx.arc(cx, cy, pipRadius + 9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Matte black felt dot
-    const pGrad = ctx.createRadialGradient(
-      cx - pipRadius * 0.2,
-      cy - pipRadius * 0.2,
-      2,
-      cx,
-      cy,
-      pipRadius
-    );
-    pGrad.addColorStop(0, '#2c313c');
-    pGrad.addColorStop(0.65, '#12151c');
-    pGrad.addColorStop(1, '#07090d');
-    ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, pipRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Wispy sky-blue fur hairs overlapping the rim of each black felt dot
-    for (let h = 0; h < 22; h++) {
-      const a = (h / 22) * Math.PI * 2 + nextRand() * 0.25;
-      const sx = cx + Math.cos(a) * (pipRadius + 3);
-      const sy = cy + Math.sin(a) * (pipRadius + 3);
-      const ex = cx + Math.cos(a + 0.12) * (pipRadius - 4.5);
-      const ey = cy + Math.sin(a + 0.12) * (pipRadius - 4.5);
-      ctx.strokeStyle = h % 2 === 0 ? 'rgba(148, 206, 255, 0.7)' : 'rgba(66, 134, 214, 0.75)';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
-    }
-
-    // Recessed felt indentation on bump map
-    const bGrad = bctx.createRadialGradient(cx, cy, 2, cx, cy, pipRadius);
-    bGrad.addColorStop(0, '#242424');
-    bGrad.addColorStop(1, '#888888');
-    bctx.fillStyle = bGrad;
-    bctx.beginPath();
-    bctx.arc(cx, cy, pipRadius + 2, 0, Math.PI * 2);
-    bctx.fill();
+    drawCatPaw(ctx, bctx, nx * size, ny * size + (value === 1 ? 6 : 2), pawScale, isAccent);
   }
 
   const map = new THREE.CanvasTexture(canvas);
@@ -410,12 +476,14 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshSta
   return order.map((faceVal) => {
     if (skin === 'plush') {
       const { map, bumpMap } = makePlushFaceTexture(faceVal);
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         map,
         bumpMap,
-        bumpScale: 0.09,
-        roughness: 0.96,
-        metalness: 0.0,
+        bumpScale: 0.06,
+        roughness: 0.22,
+        metalness: 0.02,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.14,
       });
     }
     if (skin === 'glass') {
@@ -445,82 +513,9 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshSta
   });
 }
 
-function makeFurShellTexture(
-  value: number,
-  layerIndex: number,
-  layerCount: number
-): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
-
-  const heightNorm = (layerIndex + 1) / layerCount; // 0..1 from root to tip
-  const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
-  const pipRadius = (value === 1 ? 35 : 22) * (size / 256);
-
-  // Deterministic per-face hair list so every single hair grows continuously from inner shell to outer tip!
-  let seed = value * 4099 + 19;
-  const nextRand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  // Root layers are darker rich sky-blue; outer tips catch bright sunlit pastel blue
-  const rCol = Math.round(52 + heightNorm * 126);
-  const gCol = Math.round(122 + heightNorm * 102);
-  const bCol = Math.round(206 + heightNorm * 49);
-  const strandRadius = (2.4 - heightNorm * 1.15);
-
-  const totalHairs = 1550;
-  for (let i = 0; i < totalHairs; i++) {
-    const bx = nextRand() * size;
-    const by = nextRand() * size;
-    const maxH = 0.25 + nextRand() * 0.85; // natural uneven shaggy hair length
-    const droopX = (nextRand() - 0.5) * 4.5;
-    const droopY = (nextRand() - 0.35) * 4.5;
-    const shadeJitter = (nextRand() - 0.5) * 26;
-
-    if (heightNorm > maxH) continue;
-
-    const hx = bx + droopX * heightNorm;
-    const hy = by + droopY * heightNorm;
-
-    // Leave clean recessed openings over the black felt dots (with wispy fringe near rim)
-    let insidePip = false;
-    for (const [nx, ny] of pips) {
-      const px = nx * size;
-      const py = ny * size;
-      const d = Math.hypot(hx - px, hy - py);
-      if (d < pipRadius * (0.86 + heightNorm * 0.1)) {
-        insidePip = true;
-        break;
-      }
-    }
-    if (insidePip) continue;
-
-    const cr = Math.max(0, Math.min(255, Math.round(rCol + shadeJitter)));
-    const cg = Math.max(0, Math.min(255, Math.round(gCol + shadeJitter)));
-    const cb = Math.max(0, Math.min(255, Math.round(bCol + shadeJitter * 0.6)));
-    const alpha = Math.max(0.28, 0.92 - heightNorm * 0.42);
-
-    ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(hx, hy, Math.max(0.95, strandRadius), 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 2;
-  return tex;
-}
-
 /**
  * Builds extra 3D attachments mounted directly onto the hero dice mesh:
- *  - plushGroup: 7 concentric Multi-Layer Fur Shells for authentic shaggy American Fuzzy Dice silhouette
+ *  - plushGroup: delicate blossom-pink rim edge highlights for the Cat Paw Dice skin
  *  - glassGroup: luminous crystal bevel wireframe + floating glowing crystal core inside the glass cube
  */
 export function createDiceSkinAccessories(diceSize: number): {
@@ -528,30 +523,17 @@ export function createDiceSkinAccessories(diceSize: number): {
   glassGroup: THREE.Group;
   glassCore: THREE.Mesh;
 } {
-  // 1. Retro Fuzzy Dice: 7 concentric multi-layer 3D fur shells growing outward from the die
+  // 1. Cat Paw Dice: soft pastel-pink glossy rim highlight
   const plushGroup = new THREE.Group();
-  const order = [3, 4, 6, 1, 5, 2];
-  const shellCount = 7;
-
-  for (let layer = 0; layer < shellCount; layer++) {
-    const heightNorm = (layer + 1) / shellCount;
-    const shellSize = diceSize * (1 + 0.018 + heightNorm * 0.115);
-    const shellGeo = new THREE.BoxGeometry(shellSize, shellSize, shellSize);
-    const shellMats = order.map((faceVal) => {
-      const map = makeFurShellTexture(faceVal, layer, shellCount);
-      return new THREE.MeshStandardMaterial({
-        map,
-        transparent: true,
-        alphaTest: 0.12,
-        depthWrite: false,
-        roughness: 0.96,
-        metalness: 0.0,
-      });
-    });
-    const shellMesh = new THREE.Mesh(shellGeo, shellMats);
-    shellMesh.renderOrder = 3 + layer;
-    plushGroup.add(shellMesh);
-  }
+  const pinkEdges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(diceSize + 0.012, diceSize + 0.012, diceSize + 0.012)),
+    new THREE.LineBasicMaterial({
+      color: 0xffa6c9,
+      transparent: true,
+      opacity: 0.85,
+    })
+  );
+  plushGroup.add(pinkEdges);
   plushGroup.visible = false;
 
   // 2. Glass glowing edge highlights + inner floating crystal core

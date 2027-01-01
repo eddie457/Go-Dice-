@@ -104,6 +104,13 @@ export interface BossIntroEvent {
   openingDamage: number;
 }
 
+export interface BossVictoryEvent {
+  name: string;
+  title: string;
+  variant: BossVariant;
+  stageCode: string;
+}
+
 export interface TeleportFlashEvent {
   stageCode: string;
   levelName: string;
@@ -126,6 +133,23 @@ interface FallAnim {
   elapsed: number;
   tipDuration: number;
   splashed: boolean;
+}
+
+interface DeathAnim {
+  origin: THREE.Vector3;
+  elapsed: number;
+  duration: number;
+  shattered: boolean;
+}
+
+interface BossDefeatAnim {
+  mons: BuiltMonster;
+  targetPos: THREE.Vector3;
+  elapsed: number;
+  duration: number;
+  wave1Done: boolean;
+  wave2Done: boolean;
+  collapsed: boolean;
 }
 
 const DEFAULT_CAM_YAW = Math.PI / 12; // 15-degree subtle isometric angle for clear swipe alignment
@@ -165,6 +189,7 @@ export class GameEngine {
   private bumpAnim: BumpAnim | null = null;
   private recoilAnim: RecoilAnim | null = null;
   private fallAnim: FallAnim | null = null;
+  private deathAnim: DeathAnim | null = null;
   private warpAnim: WarpAnim | null = null;
   private pendingTeleportTimeout: number | null = null;
   private bufferedDir: [number, number] | null = null;
@@ -182,9 +207,10 @@ export class GameEngine {
   private activeMonsterRef: BuiltMonster | null = null;
   private preBattleGrid = new THREE.Vector3();
 
-  // Boss intro cutscene state
+  // Boss intro & defeat cutscene state
   private bossIntroTimer = 0;
   private bossIntroTarget: THREE.Vector3 | null = null;
+  private bossDefeatAnim: BossDefeatAnim | null = null;
   private pendingBossBattle: {
     mons: BuiltMonster;
     ambushDice: number;
@@ -219,6 +245,7 @@ export class GameEngine {
   private onTrapHit?: (ev: TrapHitEvent) => void;
   private onBossIntro?: (ev: BossIntroEvent | null) => void;
   private onTeleportFlash?: (ev: TeleportFlashEvent) => void;
+  private onBossVictory?: (ev: BossVictoryEvent | null) => void;
 
   constructor(
     container: HTMLElement,
@@ -226,7 +253,8 @@ export class GameEngine {
     onBattleEvent?: (res: BattleRollResult) => void,
     onTrapHit?: (ev: TrapHitEvent) => void,
     onBossIntro?: (ev: BossIntroEvent | null) => void,
-    onTeleportFlash?: (ev: TeleportFlashEvent) => void
+    onTeleportFlash?: (ev: TeleportFlashEvent) => void,
+    onBossVictory?: (ev: BossVictoryEvent | null) => void
   ) {
     this.container = container;
     this.onHudChange = onHudChange;
@@ -234,6 +262,7 @@ export class GameEngine {
     this.onTrapHit = onTrapHit;
     this.onBossIntro = onBossIntro;
     this.onTeleportFlash = onTeleportFlash;
+    this.onBossVictory = onBossVictory;
 
     // Renderer tuned for crisp iOS Retina performance
     this.renderer = new THREE.WebGLRenderer({
@@ -391,7 +420,7 @@ export class GameEngine {
 
     if (withFx) {
       const burstColor =
-        skin === 'plush' ? 0x72b8ff : skin === 'glass' ? 0x7ce8ff : 0xffd359;
+        skin === 'plush' ? 0xff7fb3 : skin === 'glass' ? 0x7ce8ff : 0xffd359;
       this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 0.6, 0)), burstColor, 18);
       this.squashTimer = 0.14;
       audio.playLucky6Arm();
@@ -446,7 +475,8 @@ export class GameEngine {
     levelId: number,
     targetScreen: HudSnapshot['screen'] = 'playing',
     carryOver = false,
-    withWarpIn = false
+    withWarpIn = false,
+    preserveLives = false
   ): void {
     const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
     this.currentLevel = def;
@@ -485,6 +515,7 @@ export class GameEngine {
     this.bumpAnim = null;
     this.recoilAnim = null;
     this.fallAnim = null;
+    this.deathAnim = null;
     this.warpAnim = null;
     this.warpBeamGroup.visible = false;
     this.bufferedDir = null;
@@ -494,9 +525,13 @@ export class GameEngine {
     this.activeMonsterRef = null;
     this.bossIntroTimer = 0;
     this.bossIntroTarget = null;
+    this.bossDefeatAnim = null;
     this.pendingBossBattle = null;
     this.onBossIntro?.(null);
-    this.livesLostThisRun = 0;
+    this.onBossVictory?.(null);
+    if (!preserveLives) {
+      this.livesLostThisRun = 0;
+    }
     this.steps = 0;
     this.trapCooldown = 0;
     this.resultStars = 0;
@@ -504,7 +539,13 @@ export class GameEngine {
     this.tutorialCameraUsed = false;
 
     let campfireHealed = 0;
-    if (carryOver && !def.isTutorial) {
+    if (preserveLives) {
+      // Restarting current stage after losing a life: reset HP & stage items, keep reduced lives!
+      this.hp = MAX_HP;
+      this.inventory = def.isTutorial
+        ? { heal: 0, lucky6: 1, shield: 0 }
+        : { heal: 1, lucky6: 1, shield: 1 };
+    } else if (carryOver && !def.isTutorial) {
       const prevHp = this.hp;
       this.hp = Math.min(MAX_HP, this.hp + CAMPFIRE_HEAL);
       campfireHealed = this.hp - prevHp;
@@ -552,7 +593,9 @@ export class GameEngine {
       audio.playBgm('menu');
     } else {
       audio.playBgm(this.resolveStageBgm(def));
-      if (def.isTutorial) {
+      if (preserveLives) {
+        this.showToast(`重啟 ${def.stageCode} · ${def.name}（剩餘生命 ♥ ${this.lives}）`);
+      } else if (def.isTutorial) {
         this.showToast('歡迎來到新手教學島！可隨時點上方跳過');
       } else if (carryOver) {
         if (campfireHealed > 0) {
@@ -635,6 +678,8 @@ export class GameEngine {
       this.screen !== 'playing' ||
       this.warpAnim ||
       this.fallAnim ||
+      this.deathAnim ||
+      this.bossDefeatAnim ||
       this.pendingTeleportTimeout !== null
     ) {
       return;
@@ -654,6 +699,13 @@ export class GameEngine {
   restartLevel(): void {
     audio.playClick();
     this.loadLevel(this.currentLevel.id, 'playing', false, true);
+  }
+
+  /** Called when all lives hit 0 (Game Over): resets back to Stage 1-1 (or Tutorial if in tutorial) */
+  retryFromGameOver(): void {
+    audio.playClick();
+    const targetId = this.currentLevel.isTutorial ? 0 : 1;
+    this.teleportToLevel(targetId, false);
   }
 
   nextLevel(): void {
@@ -679,6 +731,8 @@ export class GameEngine {
       this.pendingBossBattle ||
       this.warpAnim ||
       this.fallAnim ||
+      this.deathAnim ||
+      this.bossDefeatAnim ||
       this.pendingTeleportTimeout !== null
     ) {
       return;
@@ -749,6 +803,8 @@ export class GameEngine {
       this.pendingBossBattle ||
       this.warpAnim ||
       this.fallAnim ||
+      this.deathAnim ||
+      this.bossDefeatAnim ||
       this.pendingTeleportTimeout !== null ||
       !this.world
     ) {
@@ -963,7 +1019,7 @@ export class GameEngine {
           this.defeatActiveMonster();
           this.emitHud();
         }
-      }, 680);
+      }, 720);
     } else {
       if (this.activeBattle.shieldTurns > 0) {
         this.activeBattle.shieldTurns--;
@@ -974,12 +1030,18 @@ export class GameEngine {
         this.hp = Math.max(0, this.hp - enemyCounterDamage);
         if (this.hp <= 0) {
           playerDefeated = true;
-          this.handlePlayerDeath();
+          audio.playHurt();
+          const battleMonsterId = this.activeBattle.monsterId;
+          window.setTimeout(() => {
+            if (this.activeBattle?.monsterId === battleMonsterId) {
+              this.handlePlayerDeath();
+            }
+          }, 760);
         } else {
           audio.playHurt();
         }
       }
-      if (this.activeBattle) {
+      if (this.activeBattle && !playerDefeated) {
         this.activeBattle.isRolling = false;
       }
     }
@@ -1278,6 +1340,8 @@ export class GameEngine {
       monsterId: mons.def.id,
       name: mons.def.name,
       kind: mons.def.kind,
+      bossVariant: mons.def.bossVariant,
+      theme: this.currentLevel.theme,
       enemyHp: mons.hp,
       enemyMaxHp: mons.maxHp,
       enemyDamage: mons.def.damage,
@@ -1292,17 +1356,71 @@ export class GameEngine {
     this.emitHud();
   }
 
+  skipBossVictory(): void {
+    if (!this.bossDefeatAnim) return;
+    this.finishBossDefeatCutscene();
+  }
+
+  private finishBossDefeatCutscene(): void {
+    const anim = this.bossDefeatAnim;
+    if (!anim || !this.world) return;
+    this.bossDefeatAnim = null;
+    anim.mons.group.visible = false;
+    anim.mons.bodyMesh.rotation.z = 0;
+    this.onBossVictory?.(null);
+
+    if (!this.world.portal.unlocked) {
+      this.world.portal.unlocked = true;
+      audio.playPortalUnlock();
+      this.spawnBurst(
+        this.world.portal.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
+        0xffd359,
+        28
+      );
+    }
+    this.showToast(`🏆 討伐 ${anim.mons.def.name} 成功！金色傳送門已開啟！`);
+    this.emitHud();
+  }
+
   private defeatActiveMonster(): void {
     const mons = this.activeMonsterRef;
     if (!mons || !this.world) return;
     mons.defeated = true;
-    mons.group.visible = false;
-    audio.playEnemyDefeat();
-    this.spawnBurst(mons.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xff7b47, 22);
 
     this.activeBattle = null;
     this.activeMonsterRef = null;
     void haptics.success();
+
+    // World Boss gets a full cinematic 3D collapse & victory celebration sequence!
+    if (mons.def.kind === 'boss') {
+      audio.playBossDefeat();
+      void haptics.heavy();
+      this.camShakeTimer = 0.9;
+      this.camShakeIntensity = 0.52;
+      const targetPos = mons.group.position.clone().add(new THREE.Vector3(0, 1.85, 0));
+      this.bossDefeatAnim = {
+        mons,
+        targetPos,
+        elapsed: 0,
+        duration: 2.25,
+        wave1Done: false,
+        wave2Done: false,
+        collapsed: false,
+      };
+      this.spawnBurst(targetPos, 0xffd359, 30);
+      this.onBossVictory?.({
+        name: mons.def.name,
+        title: mons.def.bossTitle ?? '世界霸主 · 討伐成功',
+        variant: mons.def.bossVariant ?? 'dragon',
+        stageCode: this.currentLevel.stageCode,
+      });
+      this.emitHud();
+      return;
+    }
+
+    mons.group.visible = false;
+    audio.playEnemyDefeat();
+    this.spawnBurst(mons.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xff7b47, 22);
 
     // Check if clearing all guardians breaks sealed ferry/elevator & Boss barrier
     const remainingGuardians = this.getRemainingGuardiansCount();
@@ -1355,28 +1473,56 @@ export class GameEngine {
   }
 
   private handlePlayerDeath(): void {
-    audio.playHurt();
+    if (this.deathAnim) return;
+    audio.playPlayerDeath();
     void haptics.error();
-    this.lives--;
-    this.livesLostThisRun++;
     this.activeBattle = null;
     this.activeMonsterRef = null;
+    this.rollAnim = null;
+    this.bumpAnim = null;
+    this.recoilAnim = null;
+    this.bufferedDir = null;
+    this.camShakeTimer = 0.52;
+    this.camShakeIntensity = 0.48;
+    this.hurtFlashTimer = 0.6;
+    this.hurtFlashColor.setHex(0xff2b2b);
+
+    this.deathAnim = {
+      origin: this.diceGroup.position.clone(),
+      elapsed: 0,
+      duration: 1.05,
+      shattered: false,
+    };
+
+    const nextLives = Math.max(0, this.lives - 1);
+    this.onTrapHit?.({
+      kind: 'fall',
+      title: '💀 戰敗倒下！生命 ♥ -1',
+      subtitle:
+        nextLives > 0
+          ? `即將重啟本關（剩餘生命 ♥ ${nextLives}）`
+          : '生命值已全部歸零！',
+      tone: 'red',
+    });
+    this.emitHud();
+  }
+
+  private completePlayerDeath(): void {
+    this.deathAnim = null;
+    this.lives--;
+    this.livesLostThisRun++;
 
     if (this.lives <= 0) {
+      this.diceGroup.visible = false;
+      this.diceShadow.visible = false;
       this.screen = 'gameover';
       audio.playGameOver();
       this.emitHud();
       return;
     }
 
-    // Respawn on start tile with fresh HP
-    this.hp = MAX_HP;
-    this.gridPos.set(...this.currentLevel.start);
-    this.ridingPlatform = null;
-    this.rollAnim = null;
-    this.syncDiceToGrid();
-    this.showToast(`生命值歸零！回到起點（剩餘生命：${this.lives}）`);
-    this.emitHud();
+    // Restart current stage cleanly while preserving remaining lives!
+    this.loadLevel(this.currentLevel.id, 'playing', false, true, true);
   }
 
   private handleLevelClear(): void {
@@ -1697,6 +1843,76 @@ export class GameEngine {
       }
     }
 
+    // 3b2. World Boss theatrical 3D defeat collapse & golden supernova finale
+    if (this.bossDefeatAnim) {
+      const b = this.bossDefeatAnim;
+      b.elapsed += dt;
+      const t = Math.min(1, b.elapsed / b.duration);
+      const baseScale = (b.mons.def.footprint ?? 1) >= 2 ? 1.85 : 1;
+      const variantColor =
+        b.mons.def.bossVariant === 'golem'
+          ? 0x3be083
+          : b.mons.def.bossVariant === 'seraph'
+            ? 0x7ce8ff
+            : 0xff5a2f;
+
+      if (t < 0.52) {
+        // Violent quake, wobble, spinning collapse & staggered explosion bursts
+        const u = t / 0.52;
+        b.mons.bodyMesh.position.x = Math.sin(this.time * 58) * (0.22 + u * 0.28);
+        b.mons.bodyMesh.position.z = Math.cos(this.time * 52) * (0.18 + u * 0.24);
+        b.mons.bodyMesh.position.y = Math.max(-0.5, -u * 0.45);
+        b.mons.bodyMesh.rotation.z = u * 0.42 * Math.sin(this.time * 18);
+        b.mons.bodyMesh.rotation.y += dt * (4 + u * 10);
+        const shrink = Math.max(0.15, 1 - u * u * 0.78);
+        b.mons.bodyMesh.scale.setScalar(baseScale * shrink);
+
+        if (!b.wave1Done && t >= 0.16) {
+          b.wave1Done = true;
+          this.camShakeTimer = 0.42;
+          this.camShakeIntensity = 0.52;
+          void haptics.heavy();
+          this.spawnBurst(b.targetPos.clone().add(new THREE.Vector3(-0.9, 0.5, 0.6)), variantColor, 26);
+          this.spawnBurst(b.targetPos.clone().add(new THREE.Vector3(0.9, 0.3, -0.5)), 0xffd359, 22);
+        }
+        if (!b.wave2Done && t >= 0.34) {
+          b.wave2Done = true;
+          this.camShakeTimer = 0.48;
+          this.camShakeIntensity = 0.6;
+          void haptics.heavy();
+          this.spawnBurst(b.targetPos.clone().add(new THREE.Vector3(0.7, 0.8, 0.8)), 0xff7b47, 28);
+          this.spawnBurst(b.targetPos.clone().add(new THREE.Vector3(-0.8, 0.2, -0.7)), 0xffffff, 24);
+        }
+      } else if (!b.collapsed) {
+        // Final supernova vanish + instant golden portal unlock!
+        b.collapsed = true;
+        b.mons.group.visible = false;
+        b.mons.bodyMesh.position.set(0, 0, 0);
+        b.mons.bodyMesh.rotation.z = 0;
+        b.mons.bodyMesh.scale.setScalar(baseScale);
+        this.camShakeTimer = 0.55;
+        this.camShakeIntensity = 0.68;
+        void haptics.heavy();
+        this.spawnBurst(b.targetPos, 0xffd359, 44);
+        this.spawnBurst(b.targetPos.clone().add(new THREE.Vector3(0, 0.6, 0)), variantColor, 34);
+        this.spawnBurst(b.targetPos.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xffffff, 26);
+
+        if (this.world && !this.world.portal.unlocked) {
+          this.world.portal.unlocked = true;
+          audio.playPortalUnlock();
+          this.spawnBurst(
+            this.world.portal.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
+            0xffd359,
+            30
+          );
+        }
+      }
+
+      if (t >= 1) {
+        this.finishBossDefeatCutscene();
+      }
+    }
+
     // 3c. 3D Teleport beam-up (portal exit) & beam-down materialize (stage arrival / respawn)
     // Uses strictly uniform diceGroup scaling so rotated dice & 3D fur/glass skins never deform or clip!
     if (this.warpAnim) {
@@ -1950,6 +2166,8 @@ export class GameEngine {
         !this.rollAnim &&
         !this.recoilAnim &&
         !this.fallAnim &&
+        !this.deathAnim &&
+        !this.bossDefeatAnim &&
         !this.warpAnim &&
         this.trapCooldown <= 0 &&
         Math.round(this.gridPos.x) === trap.def.x &&
@@ -2190,7 +2408,46 @@ export class GameEngine {
   }
 
   private updateDice(dt: number): void {
-    if (this.fallAnim) {
+    if (this.deathAnim) {
+      const d = this.deathAnim;
+      d.elapsed += dt;
+      const t = Math.min(1, d.elapsed / d.duration);
+
+      if (t < 0.45) {
+        // Violent quake + red glow swell before shattering
+        const u = t / 0.45;
+        const jitter = (0.14 + u * 0.2) * (1 - u * 0.15);
+        this.diceGroup.position.set(
+          d.origin.x + Math.sin(this.time * 72) * jitter,
+          d.origin.y + u * 0.55,
+          d.origin.z + Math.cos(this.time * 68) * jitter
+        );
+        this.diceGroup.rotation.y += dt * (6 + u * 16);
+        this.diceGroup.scale.setScalar(1 + u * 0.18);
+      } else if (!d.shattered) {
+        d.shattered = true;
+        this.diceGroup.visible = false;
+        this.diceShadow.visible = false;
+        this.camShakeTimer = 0.42;
+        this.camShakeIntensity = 0.56;
+        void haptics.heavy();
+        const burstOrigin = d.origin.clone().add(new THREE.Vector3(0, 0.5, 0));
+        const skinColor =
+          this.diceSkin === 'plush'
+            ? 0xff7fb3
+            : this.diceSkin === 'glass'
+              ? 0x7ce8ff
+              : 0xfbf7ee;
+        this.spawnBurst(burstOrigin, 0xff3b2f, 28);
+        this.spawnBurst(burstOrigin, skinColor, 24);
+        this.spawnBurst(burstOrigin, 0x242834, 14);
+      }
+
+      if (t >= 1) {
+        this.completePlayerDeath();
+        return;
+      }
+    } else if (this.fallAnim) {
       const f = this.fallAnim;
       f.elapsed += dt;
       if (f.elapsed < f.tipDuration) {
@@ -2327,7 +2584,7 @@ export class GameEngine {
     }
 
     // Subtle world-space vertical squash on landing via diceGroup (keeps rotated diceMesh undistorted!)
-    if (!this.warpAnim && !this.fallAnim) {
+    if (!this.warpAnim && !this.fallAnim && !this.deathAnim) {
       if (this.squashTimer > 0) {
         this.squashTimer = Math.max(0, this.squashTimer - dt);
         const s = Math.sin((this.squashTimer / 0.14) * Math.PI);
@@ -2337,8 +2594,8 @@ export class GameEngine {
       }
     }
 
-    // Sync contact shadow (hidden while plunging off platform)
-    if (!this.fallAnim) {
+    // Sync contact shadow (hidden while plunging off platform or shattered)
+    if (!this.fallAnim && !this.deathAnim) {
       const groundY = (this.ridingPlatform ? this.ridingPlatform.currentGrid.y : this.gridPos.y) * TILE_SIZE;
       this.diceShadow.position.set(this.diceGroup.position.x, groundY + 0.03, this.diceGroup.position.z);
       const heightAbove = Math.max(0, this.diceGroup.position.y - DICE_HALF - groundY);
@@ -2381,21 +2638,29 @@ export class GameEngine {
     }
 
     const inBossIntro = this.bossIntroTimer > 0 && this.bossIntroTarget !== null;
+    const inBossDefeat = this.bossDefeatAnim !== null;
     const desiredTarget = inBossIntro
       ? this.bossIntroTarget!.clone()
-      : this.warpAnim
-        ? this.warpAnim.basePos.clone()
-        : this.fallAnim
-          ? new THREE.Vector3(
-              this.fallAnim.startPos.x,
-              Math.max(-1.2, this.diceGroup.position.y * 0.45),
-              this.fallAnim.startPos.z
-            )
-          : this.diceGroup.position.clone();
-    this.camTarget.lerp(desiredTarget, Math.min(1, dt * (inBossIntro ? 9.5 : 7.5)));
+      : inBossDefeat
+        ? this.bossDefeatAnim!.targetPos.clone()
+        : this.deathAnim
+          ? this.deathAnim.origin.clone()
+          : this.warpAnim
+            ? this.warpAnim.basePos.clone()
+            : this.fallAnim
+              ? new THREE.Vector3(
+                  this.fallAnim.startPos.x,
+                  Math.max(-1.2, this.diceGroup.position.y * 0.45),
+                  this.fallAnim.startPos.z
+                )
+              : this.diceGroup.position.clone();
+    this.camTarget.lerp(
+      desiredTarget,
+      Math.min(1, dt * (inBossIntro || inBossDefeat ? 9.5 : 7.5))
+    );
 
-    const effectiveDist = inBossIntro ? 12.8 : this.camDistance;
-    const effectivePitch = inBossIntro ? 0.56 : this.camPitch;
+    const effectiveDist = inBossIntro || inBossDefeat ? 13.4 : this.camDistance;
+    const effectivePitch = inBossIntro || inBossDefeat ? 0.56 : this.camPitch;
     const horiz = Math.cos(effectivePitch) * effectiveDist;
     const vert = Math.sin(effectivePitch) * effectiveDist;
 

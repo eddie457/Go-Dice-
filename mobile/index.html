@@ -50,6 +50,24 @@
         </div>
       </section>
 
+      <!-- Theatrical World Boss Victory Finale Overlay -->
+      <section id="boss-victory-overlay" class="boss-victory-overlay hidden" role="status" aria-live="polite">
+        <div class="boss-victory-stripe boss-victory-stripe-top" aria-hidden="true">
+          <span>🏆 BOSS DEFEATED · 討伐成功 · VICTORY · 討伐成功 · BOSS DEFEATED</span>
+        </div>
+        <div class="boss-victory-banner">
+          <div id="boss-victory-emblem" class="boss-victory-emblem">🏆</div>
+          <div id="boss-victory-tag" class="boss-victory-tag">3-3 · WORLD BOSS DEFEATED</div>
+          <h2 id="boss-victory-name" class="boss-victory-name">紅龍骰王 · 擊破！</h2>
+          <p id="boss-victory-title" class="boss-victory-title">終焉炎帝已被徹底擊潰</p>
+          <div class="boss-victory-reward">✨ 金色傳送門已開啟！</div>
+        </div>
+        <div class="boss-intro-hint">點擊畫面繼續冒險</div>
+        <div class="boss-victory-stripe boss-victory-stripe-bottom" aria-hidden="true">
+          <span>✨ VICTORY · 討伐成功 · BOSS DEFEATED · 討伐成功 · VICTORY</span>
+        </div>
+      </section>
+
       <!-- Instant Teleportation / Spatial Warp Transition Overlay -->
       <div id="teleport-overlay" class="teleport-overlay hidden" aria-hidden="true">
         <div class="teleport-flash"></div>
@@ -67,7 +85,7 @@
 
       <!-- TITLE MENU OVERLAY -->
       <section id="screen-menu" class="overlay-screen screen-menu">
-        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.5.2</span>
+        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.6.0</span>
         <div class="menu-header">
           <div class="emblem-die" id="menu-emblem-die" aria-hidden="true"></div>
           <h1 class="game-title">Go! Dice!</h1>
@@ -196,6 +214,11 @@
             先手點數攻擊生效！
           </div>
 
+          <div class="pixel-arena-frame" aria-label="8-bit 像素戰鬥畫面">
+            <canvas id="pixel-battle-arena" class="pixel-battle-canvas" width="180" height="74"></canvas>
+            <span class="pixel-arena-tag">8-BIT BATTLE</span>
+          </div>
+
           <div class="battle-stage">
             <div id="battle-die-display" class="battle-die-display"></div>
             <div id="battle-log" class="battle-log">點擊下方按鈕擲骰攻擊！</div>
@@ -300,7 +323,7 @@
               <span>iOS 觸覺震動回饋</span>
               <input id="opt-haptics" type="checkbox" checked />
             </label>
-            <p id="settings-version" class="settings-version">Go! Dice! v3.5.0</p>
+            <p id="settings-version" class="settings-version">Go! Dice! v3.6.0</p>
           </div>
         </div>
       </section>
