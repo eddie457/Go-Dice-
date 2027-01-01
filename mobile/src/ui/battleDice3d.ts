@@ -63,7 +63,7 @@ export class BattleDice3D {
   /** Re-renders all 6 cube faces with the selected dice skin */
   setSkin(skin: DiceSkinId): void {
     this.skin = skin;
-    this.host.classList.remove('skin-classic', 'skin-glass');
+    this.host.classList.remove('skin-classic', 'skin-slime');
     this.host.classList.add(`skin-${skin}`);
     const map: Array<[string, number, boolean]> = [
       ['.b3d-f1', 1, false],

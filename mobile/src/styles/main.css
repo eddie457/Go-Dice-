@@ -866,6 +866,15 @@ body {
   color: #8f5400;
 }
 
+.curse-pill {
+  font-size: 12px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #f3e8ff, #e9d5ff);
+  border-color: rgba(147, 51, 234, 0.55);
+  color: #581c87;
+  box-shadow: 0 3px 12px rgba(147, 51, 234, 0.25);
+}
+
 .settings-version {
   margin: 4px 0 0;
   text-align: center;
@@ -1259,6 +1268,7 @@ body {
   align-items: center;
   gap: 10px;
   overflow: visible;
+  pointer-events: none;
 }
 
 .battle-die-display {
@@ -1268,6 +1278,7 @@ body {
   align-items: center;
   justify-content: center;
   position: relative;
+  pointer-events: none;
 }
 
 .b3d-scene {
@@ -1276,6 +1287,7 @@ body {
   width: 82px;
   height: 82px;
   perspective: 520px;
+  pointer-events: none;
 }
 
 .b3d-shadow {
@@ -1298,6 +1310,7 @@ body {
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
   will-change: transform;
+  pointer-events: none;
 }
 
 .b3d-cube {
@@ -1307,6 +1320,7 @@ body {
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
   will-change: transform;
+  pointer-events: none;
 }
 
 .b3d-face {
@@ -1318,6 +1332,7 @@ body {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   box-shadow: inset 0 0 8px rgba(90, 72, 48, 0.14);
+  pointer-events: none;
 }
 
 .b3d-f1 { transform: rotateY(0deg) translateZ(41px); }
@@ -1343,14 +1358,11 @@ body {
   box-shadow: 0 0 18px rgba(242, 169, 34, 0.85), inset 0 0 10px rgba(242, 169, 34, 0.35);
 }
 
-.battle-die-display.skin-glass .b3d-face {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.32), rgba(125, 211, 252, 0.14));
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+.battle-die-display.skin-slime .b3d-face {
   box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.95),
-    inset 0 0 14px rgba(186, 238, 255, 0.62),
-    0 0 16px rgba(14, 165, 233, 0.36);
+    inset 0 1px 2px rgba(224, 255, 234, 0.88),
+    inset 0 0 12px rgba(74, 222, 128, 0.45),
+    0 0 14px rgba(34, 197, 94, 0.34);
 }
 
 /* ==================== DICE SKIN SELECTOR MODAL ==================== */
@@ -1442,6 +1454,8 @@ body {
   border-radius: var(--radius-pill);
   background: rgba(28, 40, 54, 0.08);
   color: var(--ink-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .skin-card.selected .skin-tag {
@@ -1510,6 +1524,12 @@ body {
 .status-chip.gold {
   background: var(--accent-gold-soft);
   color: #8f5400;
+}
+
+.status-chip.curse {
+  background: #f3e8ff;
+  color: #6b21a8;
+  border: 1px solid rgba(147, 51, 234, 0.35);
 }
 
 .battle-items-row {

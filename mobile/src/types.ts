@@ -132,7 +132,7 @@ export interface Inventory {
   shield: number;
 }
 
-export type DiceSkinId = 'classic' | 'glass';
+export type DiceSkinId = 'classic' | 'slime';
 
 export type ScreenOrientationMode = 'auto' | 'portrait' | 'landscape';
 
@@ -171,6 +171,7 @@ export interface ActiveBattle {
   isCritAmbush: boolean;
   shieldTurns: number;
   lucky6Armed: boolean;
+  cursedNextRoll: boolean;
   turnCount: number;
   isRolling: boolean;
 }
@@ -207,6 +208,7 @@ export interface HudSnapshot {
   chestsOpened: number;
   chestsTotal: number;
   portalUnlocked: boolean;
+  cursedNextRoll: boolean;
   faces: DiceFaceState;
   rollPreviews: Record<'up' | 'down' | 'left' | 'right', number>;
   inventory: Inventory;

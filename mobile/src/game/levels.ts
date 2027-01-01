@@ -31,7 +31,7 @@ export const LEVELS: LevelDef[] = [
     world: 0,
     stageCode: '教學',
     name: '新手教學島',
-    subtitle: '30 秒學會滑動翻滾、視角操作、控骰開箱與先手戰鬥',
+    subtitle: '30 秒學會滑動翻滾、視角操作、先手戰鬥與擊敗怪物開箱',
     theme: 'meadow',
     isTutorial: true,
     start: [0, 0, 2],

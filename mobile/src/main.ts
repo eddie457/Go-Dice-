@@ -42,11 +42,11 @@ const DICE_SKINS: DiceSkinMeta[] = [
     accent: '#d94238',
   },
   {
-    id: 'glass',
-    name: '晶透玻璃骰',
-    tag: '玻璃',
-    desc: '高透切面琉璃玻璃、稜角折射高光與深色刻蝕凹點',
-    accent: '#0ea5e9',
+    id: 'slime',
+    name: '果凍史萊姆骰',
+    tag: '史萊姆',
+    desc: '半透明翠綠史萊姆果凍骰身、浮動小氣泡核心與深色立體凹點',
+    accent: '#22c55e',
   },
 ];
 
@@ -80,6 +80,7 @@ const hudHpText = $<HTMLSpanElement>('hud-hp-text');
 const hudLifeText = $<HTMLSpanElement>('hud-life-text');
 const hudObjPill = $<HTMLDivElement>('hud-obj-pill');
 const hudObjText = $<HTMLSpanElement>('hud-obj-text');
+const hudCursePill = $<HTMLDivElement>('hud-curse-pill');
 const hudBagBadge = $<HTMLSpanElement>('hud-bag-badge');
 const dpadContainer = $<HTMLDivElement>('dpad-container');
 const heroDieCard = $<HTMLDivElement>('hero-die-card');
@@ -289,18 +290,19 @@ function showTrapFeedback(ev: TrapHitEvent): void {
 function renderBattleResultAnimation(res: BattleRollResult): void {
   pixelArena.playTurnExchange(res);
 
+  const cursePrefix = res.wasCursed ? '🔮 厄運發作！強制' : '';
   if (res.enemyDefeated) {
     battleLog.textContent = res.isCrit
       ? `⚡ 擲出 6 點暴擊！造成 ${res.damageDealt} 傷害，成功擊敗敵人！`
-      : `🎲 擲出 ${res.rolled} 點，造成 ${res.damageDealt} 傷害，成功擊敗敵人！`;
+      : `${cursePrefix}🎲 擲出 ${res.rolled} 點，造成 ${res.damageDealt} 傷害，成功擊敗敵人！`;
   } else if (res.playerDefeated) {
-    battleLog.textContent = `💀 擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，但遭致命反擊 -${res.enemyCounterDamage} HP！`;
+    battleLog.textContent = `💀 ${cursePrefix}擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，但遭致命反擊 -${res.enemyCounterDamage} HP！`;
   } else if (res.shieldBlocked) {
-    battleLog.textContent = `擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害！🛡 鐵壁護盾完全格擋反擊！`;
+    battleLog.textContent = `${cursePrefix}擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害！🛡 鐵壁護盾完全格擋反擊！`;
   } else {
     battleLog.textContent = res.isCrit
       ? `⚡ 擲出 6 點暴擊造成 ${res.damageDealt} 傷害！敵人反擊 -${res.enemyCounterDamage} HP`
-      : `🎲 擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，敵人反擊 -${res.enemyCounterDamage} HP`;
+      : `${cursePrefix}🎲 擲出 ${res.rolled} 點造成 ${res.damageDealt} 傷害，敵人反擊 -${res.enemyCounterDamage} HP`;
   }
 }
 
@@ -570,6 +572,8 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
     hudObjText.textContent = `守衛 ${hud.monstersDefeated}/${hud.monstersTotal}`;
   }
 
+  hudCursePill.classList.toggle('hidden', !hud.cursedNextRoll);
+
   const totalItems = hud.inventory.heal + hud.inventory.lucky6 + hud.inventory.shield;
   hudBagBadge.textContent = String(totalItems);
   hudBagBadge.classList.toggle('hidden', totalItems === 0);
@@ -624,10 +628,13 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
       battleAmbushBanner.textContent = b.isCritAmbush
         ? `⚡ 頂面 6 點先手暴擊！開場已造成 ${openingDamage} 傷害！`
         : `🎲 翻滾先手 ${b.ambushDice} 點！開場已造成 ${openingDamage} 傷害`;
-      battleLog.textContent = `敵人每次反擊造成 ${b.enemyDamage} 傷害，點擊擲骰攻擊！`;
+      battleLog.textContent = b.cursedNextRoll
+        ? `🔮 身中厄運詛咒！下次攻擊必出 1 點（可用必六淨化）`
+        : `敵人每次反擊造成 ${b.enemyDamage} 傷害，點擊擲骰攻擊！`;
     }
 
     const tags: string[] = [];
+    if (b.cursedNextRoll) tags.push(`<span class="status-chip curse">🔮 厄運：下次攻擊必出 1</span>`);
     if (b.shieldTurns > 0) tags.push(`<span class="status-chip">🛡 護盾剩餘 ${b.shieldTurns} 回合</span>`);
     if (b.lucky6Armed) tags.push(`<span class="status-chip gold">🎲 下次必出 6 暴擊</span>`);
     battleStatusTags.innerHTML = tags.join('');
@@ -822,10 +829,10 @@ const triggerBattleRoll = async () => {
   const roll = engine.beginBattleRoll();
   if (!roll) return;
   battleLock = true;
-  battleLog.textContent = '骰子拋出翻滾中⋯';
+  battleLog.textContent = roll.wasCursed ? '🔮 厄運詛咒發作中⋯' : '骰子拋出翻滾中⋯';
   try {
     await battleDice3d.animateToss(roll.rolled, roll.isCrit);
-    engine.resolveBattleRoll(roll.rolled, roll.isCrit);
+    engine.resolveBattleRoll(roll.rolled, roll.isCrit, roll.wasCursed);
   } finally {
     battleLock = false;
   }

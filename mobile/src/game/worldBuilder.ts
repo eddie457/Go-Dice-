@@ -115,7 +115,11 @@ export interface BuiltChest {
   group: THREE.Group;
   lidPivot: THREE.Group;
   gemMesh: THREE.Mesh;
+  lockRing: THREE.Mesh;
   badgeSprite: THREE.Sprite;
+  guardMonsterIds: string[];
+  guardLabel: string;
+  locked: boolean;
   opened: boolean;
   openAnim: number;
   shakeTimer: number;
@@ -1072,7 +1076,23 @@ function createFloatingBadge(
   return sprite;
 }
 
-function createChestMesh(def: ChestDef): BuiltChest {
+export function unlockChestVisual(chest: BuiltChest): void {
+  chest.locked = false;
+  chest.lockRing.visible = false;
+  const oldMat = chest.badgeSprite.material as THREE.SpriteMaterial;
+  const nextSprite = createFloatingBadge('✨ 撞擊開啟', '#fff7d6', '#f59e0b', '#8c3b00');
+  const nextMat = nextSprite.material as THREE.SpriteMaterial;
+  oldMat.map?.dispose();
+  oldMat.map = nextMat.map;
+  oldMat.needsUpdate = true;
+  nextMat.dispose();
+}
+
+function createChestMesh(
+  def: ChestDef,
+  guardMonsterIds: string[],
+  guardLabel: string
+): BuiltChest {
   const group = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x9b5a2e, roughness: 0.65 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xf4bd3d, roughness: 0.28, metalness: 0.68 });
@@ -1116,16 +1136,29 @@ function createChestMesh(def: ChestDef): BuiltChest {
   gemMesh.position.set(0, 1.12, 0);
   group.add(gemMesh);
 
-  const isExact = def.requirement.op === '==';
-  const reqText = isExact ? `= ${def.requirement.value}` : `≥ ${def.requirement.value}`;
-  const badgeSprite = createFloatingBadge(
-    `🎲 ${reqText}`,
-    isExact ? '#fff3cf' : '#fdfaf2',
-    isExact ? '#e08b14' : '#2cb36e',
-    isExact ? '#9c3614' : '#184e34'
+  // Crimson-purple magic seal ring orbiting locked chests until guarding monster(s) are defeated
+  const locked = guardMonsterIds.length > 0;
+  const lockRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.84, 0.06, 8, 28),
+    new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+      transparent: true,
+      opacity: 0.86,
+    })
   );
+  lockRing.rotation.x = Math.PI / 2;
+  lockRing.position.y = 0.42;
+  lockRing.visible = locked;
+  group.add(lockRing);
+
+  const badgeSprite = locked
+    ? createFloatingBadge('🔒 擊敗怪物', '#fff1f2', '#e11d48', '#881337')
+    : createFloatingBadge('✨ 撞擊開啟', '#fff7d6', '#f59e0b', '#8c3b00');
   badgeSprite.position.set(0, 1.85, 0);
-  badgeSprite.scale.set(1.45, 0.6, 1);
+  badgeSprite.scale.set(1.62, 0.62, 1);
   group.add(badgeSprite);
 
   return {
@@ -1133,7 +1166,11 @@ function createChestMesh(def: ChestDef): BuiltChest {
     group,
     lidPivot,
     gemMesh,
+    lockRing,
     badgeSprite,
+    guardMonsterIds,
+    guardLabel,
+    locked,
     opened: false,
     openAnim: 0,
     shakeTimer: 0,
@@ -1666,10 +1703,37 @@ export function buildLevelWorld(level: LevelDef): BuiltWorld {
     });
   }
 
-  // Chests
+  // Chests (locked until guarding monster(s) are defeated; solid & cannot be rolled over!)
+  const nonBossMonsters = level.monsters.filter((m) => m.kind !== 'boss');
   const chests: BuiltChest[] = [];
   for (const cdef of level.chests) {
-    const built = createChestMesh(cdef);
+    const sameLevelGuards = nonBossMonsters.filter((m) => Math.abs(m.y - cdef.y) < 0.5);
+    let guardMonsterIds: string[] = [];
+    let guardLabel = '守衛怪物';
+
+    if (sameLevelGuards.length > 0) {
+      let nearest = sameLevelGuards[0];
+      let bestDist = Math.hypot(nearest.x - cdef.x, nearest.z - cdef.z);
+      for (let i = 1; i < sameLevelGuards.length; i++) {
+        const m = sameLevelGuards[i];
+        const d = Math.hypot(m.x - cdef.x, m.z - cdef.z);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = m;
+        }
+      }
+      guardMonsterIds = [nearest.id];
+      guardLabel = nearest.name;
+    } else if (nonBossMonsters.length > 0) {
+      // Upper Boss-arena chests unlock once all stage guardians are defeated
+      guardMonsterIds = nonBossMonsters.map((m) => m.id);
+      guardLabel = '全部守衛';
+    } else if (level.monsters.length > 0) {
+      guardMonsterIds = level.monsters.map((m) => m.id);
+      guardLabel = level.monsters[0].name;
+    }
+
+    const built = createChestMesh(cdef, guardMonsterIds, guardLabel);
     built.group.position.set(cdef.x * TILE_SIZE, cdef.y * TILE_SIZE, cdef.z * TILE_SIZE);
     root.add(built.group);
     chests.push(built);

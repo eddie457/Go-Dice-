@@ -31,8 +31,11 @@ export function loadSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as GameSettings;
-    if (merged.diceSkin !== 'classic' && merged.diceSkin !== 'glass') {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const merged = { ...DEFAULT_SETTINGS, ...parsed } as GameSettings;
+    if ((parsed.diceSkin as string) === 'glass') {
+      merged.diceSkin = 'slime';
+    } else if (merged.diceSkin !== 'classic' && merged.diceSkin !== 'slime') {
       merged.diceSkin = 'classic';
     }
     return merged;

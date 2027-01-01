@@ -76,7 +76,7 @@ const HERO_CLASSIC: string[] = [
   '..bbbbbbbbbb..',
 ];
 
-const HERO_GLASS: string[] = [
+const HERO_SLIME: string[] = [
   '..bbbbbbbbbb..',
   '.bWWWWWWWWWWb.',
   'bWWCCccccccCdb',
@@ -607,19 +607,19 @@ export class PixelBattleArena {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
       ctx.fillRect(hx + 3, 56, 22, 4);
 
-      const isGlass = this.heroSkin === 'glass';
-      const heroSprite = isGlass ? HERO_GLASS : HERO_CLASSIC;
-      const heroPal: Record<string, string> = isGlass
+      const isSlime = this.heroSkin === 'slime';
+      const heroSprite = isSlime ? HERO_SLIME : HERO_CLASSIC;
+      const heroPal: Record<string, string> = isSlime
         ? {
-            b: '#0c2d52',
-            W: '#ffffff',
-            C: '#d8f7ff',
-            c: '#8be2ff',
-            d: '#4bb8eb',
-            B: '#03081a',
-            S: '#153478',
-            r: '#3d0312',
-            R: '#a80d33',
+            b: '#0c3b20',
+            W: '#e8fff0',
+            C: '#9effbe',
+            c: '#42db7f',
+            d: '#1b8f4e',
+            B: '#03140b',
+            S: '#144d2d',
+            r: '#3d040a',
+            R: '#c91c2e',
           }
         : {
             b: '#2b241c',

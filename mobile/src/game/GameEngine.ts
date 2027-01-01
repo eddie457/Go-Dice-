@@ -25,6 +25,7 @@ import {
   THEME_PALETTES,
   TILE_SIZE,
   tileKey,
+  unlockChestVisual,
   type BuiltMonster,
   type BuiltPlatform,
   type BuiltTrap,
@@ -57,6 +58,8 @@ interface BumpAnim {
   dir: THREE.Vector3;
   elapsed: number;
   duration: number;
+  pushDist?: number;
+  bounceHeight?: number;
 }
 
 interface RecoilAnim {
@@ -82,6 +85,7 @@ export interface BattleRollResult {
   rolled: number;
   damageDealt: number;
   isCrit: boolean;
+  wasCursed: boolean;
   enemyCounterDamage: number;
   shieldBlocked: boolean;
   enemyDefeated: boolean;
@@ -177,8 +181,8 @@ export class GameEngine {
   private diceMesh: THREE.Mesh;
   private diceMaterials: THREE.MeshPhysicalMaterial[];
   private diceSkin: DiceSkinId = 'classic';
-  private glassAccessoryGroup: THREE.Group;
-  private glassCore: THREE.Mesh;
+  private slimeAccessoryGroup: THREE.Group;
+  private slimeCore: THREE.Mesh;
   private diceShadow: THREE.Mesh;
   private warpBeamGroup: THREE.Group;
   private warpOuterMat: THREE.MeshBasicMaterial;
@@ -211,6 +215,8 @@ export class GameEngine {
   private livesLostThisRun = 0;
   private steps = 0;
   private trapCooldown = 0;
+  private cursedNextRoll = false;
+  private curseParticleTimer = 0;
   private inventory: Inventory = { heal: 1, lucky6: 1, shield: 1 };
   private activeBattle: ActiveBattle | null = null;
   private activeMonsterRef: BuiltMonster | null = null;
@@ -333,10 +339,10 @@ export class GameEngine {
     this.diceMesh.receiveShadow = true;
     this.diceMesh.renderOrder = 2;
     const accessories = createDiceSkinAccessories(DICE_SIZE);
-    this.glassAccessoryGroup = accessories.glassGroup;
-    this.glassCore = accessories.glassCore;
-    this.glassCore.renderOrder = 1;
-    this.diceMesh.add(this.glassAccessoryGroup);
+    this.slimeAccessoryGroup = accessories.slimeGroup;
+    this.slimeCore = accessories.slimeCore;
+    this.slimeCore.renderOrder = 1;
+    this.diceMesh.add(this.slimeAccessoryGroup);
     this.diceGroup.add(this.diceMesh);
 
     // Crisp contact shadow beneath die
@@ -433,10 +439,10 @@ export class GameEngine {
         m.dispose();
       }
     }
-    this.glassAccessoryGroup.visible = skin === 'glass';
+    this.slimeAccessoryGroup.visible = skin === 'slime';
 
     if (withFx) {
-      const burstColor = skin === 'glass' ? 0x7ce8ff : 0xffd359;
+      const burstColor = skin === 'slime' ? 0x4ade80 : 0xffd359;
       this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 0.6, 0)), burstColor, 18);
       this.squashTimer = 0.14;
       audio.playLucky6Arm();
@@ -551,6 +557,8 @@ export class GameEngine {
     }
     this.steps = 0;
     this.trapCooldown = 0;
+    this.cursedNextRoll = false;
+    this.curseParticleTimer = 0;
     this.resultStars = 0;
     this.isFinalVictory = false;
     this.tutorialCameraUsed = false;
@@ -877,6 +885,72 @@ export class GameEngine {
       return;
     }
 
+    // 1b. Solid Chest interaction: chests can NEVER be rolled over (always bounce back!)
+    for (const chest of this.world.chests) {
+      if (
+        chest.def.x === tx &&
+        chest.def.z === tz &&
+        Math.abs(chest.def.y - ty) < 0.5
+      ) {
+        if (!chest.opened && chest.locked) {
+          this.bumpAnim = {
+            origin: this.diceGroup.position.clone(),
+            dir: new THREE.Vector3(dx, 0, dz),
+            elapsed: 0,
+            duration: 0.24,
+            pushDist: 0.56,
+            bounceHeight: 0.44,
+          };
+          chest.shakeTimer = 0.42;
+          audio.playChestLocked();
+          void haptics.medium();
+          this.showToast(`🔒 寶箱封印中！先擊敗【${chest.guardLabel}】才能開啟！`);
+          return;
+        }
+        if (!chest.opened && !chest.locked) {
+          this.bumpAnim = {
+            origin: this.diceGroup.position.clone(),
+            dir: new THREE.Vector3(dx, 0, dz),
+            elapsed: 0,
+            duration: 0.2,
+            pushDist: 0.42,
+            bounceHeight: 0.22,
+          };
+          chest.opened = true;
+          chest.badgeSprite.visible = false;
+          chest.lockRing.visible = false;
+          this.inventory[chest.def.item]++;
+          audio.playChestOpen();
+          void haptics.success();
+          const label =
+            chest.def.item === 'heal'
+              ? `回復藥水 (+${POTION_HEAL} HP)`
+              : chest.def.item === 'lucky6'
+                ? '幸運六面 (必出 6 暴擊)'
+                : '鐵壁護盾 (2 回合免傷)';
+          this.showToast(`✨ 開啟寶箱！獲得【${label}】`);
+          this.spawnBurst(
+            chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
+            0xffd359,
+            18
+          );
+          this.emitHud();
+          return;
+        }
+        // Already opened chest stays a solid prop so the dice never crushes it
+        this.bumpAnim = {
+          origin: this.diceGroup.position.clone(),
+          dir: new THREE.Vector3(dx, 0, dz),
+          elapsed: 0,
+          duration: 0.18,
+          pushDist: 0.34,
+          bounceHeight: 0.16,
+        };
+        void haptics.light();
+        return;
+      }
+    }
+
     // 2. Otherwise check static island tile at matching elevation (not blocked by a prop)
     let canMove = false;
     let landingY = ty;
@@ -989,25 +1063,40 @@ export class GameEngine {
    * Battle Action Step 1: Lock controls and determine the dice roll outcome
    * so the 3D battle die can toss, bounce, and settle onto the rolled face.
    */
-  beginBattleRoll(): { rolled: number; isCrit: boolean } | null {
+  beginBattleRoll(): { rolled: number; isCrit: boolean; wasCursed: boolean } | null {
     if (!this.activeBattle || this.activeBattle.isRolling || !this.activeMonsterRef) return null;
 
     this.activeBattle.isRolling = true;
     const isLucky = this.activeBattle.lucky6Armed;
     this.activeBattle.lucky6Armed = false;
 
-    const rolled = isLucky ? 6 : Math.floor(Math.random() * 6) + 1;
+    let wasCursed = false;
+    let rolled: number;
+    if (isLucky) {
+      rolled = 6;
+    } else if (this.cursedNextRoll) {
+      this.cursedNextRoll = false;
+      this.activeBattle.cursedNextRoll = false;
+      wasCursed = true;
+      rolled = 1;
+    } else {
+      rolled = Math.floor(Math.random() * 6) + 1;
+    }
     const isCrit = rolled === 6;
 
     this.emitHud();
-    return { rolled, isCrit };
+    return { rolled, isCrit, wasCursed };
   }
 
   /**
    * Battle Action Step 2: Called once the 3D battle dice has bounced and settled.
    * Applies damage, counterattack, and brief victory beat before closing battle UI.
    */
-  resolveBattleRoll(rolled: number, isCrit: boolean): BattleRollResult | null {
+  resolveBattleRoll(
+    rolled: number,
+    isCrit: boolean,
+    wasCursed = false
+  ): BattleRollResult | null {
     if (!this.activeBattle || !this.activeMonsterRef) return null;
 
     const damageDealt = isCrit ? rolled + 2 : rolled;
@@ -1067,6 +1156,7 @@ export class GameEngine {
       rolled,
       damageDealt,
       isCrit,
+      wasCursed,
       enemyCounterDamage,
       shieldBlocked,
       enemyDefeated,
@@ -1110,9 +1200,18 @@ export class GameEngine {
       }
       this.inventory.lucky6--;
       this.activeBattle.lucky6Armed = true;
+      const purifiedCurse = this.cursedNextRoll;
+      if (purifiedCurse) {
+        this.cursedNextRoll = false;
+        this.activeBattle.cursedNextRoll = false;
+      }
       audio.playLucky6Arm();
       void haptics.medium();
-      this.showToast('幸運六面已啟動：下一次攻擊必出 6 暴擊！');
+      this.showToast(
+        purifiedCurse
+          ? '✨ 幸運六面淨化了厄運！下一次攻擊必出 6 暴擊！'
+          : '幸運六面已啟動：下一次攻擊必出 6 暴擊！'
+      );
       this.emitHud();
       return true;
     }
@@ -1179,40 +1278,7 @@ export class GameEngine {
     const gy = Math.round(this.gridPos.y);
     const gz = Math.round(this.gridPos.z);
 
-    // 1. Chest pickup (checks dice top face against requirement)
-    for (const chest of this.world.chests) {
-      if (
-        !chest.opened &&
-        chest.def.x === gx &&
-        chest.def.z === gz &&
-        Math.abs(chest.def.y - gy) < 0.5
-      ) {
-        const req = chest.def.requirement;
-        const ok =
-          req.op === '==' ? this.faces.top === req.value : this.faces.top >= req.value;
-        if (!ok) {
-          chest.shakeTimer = 0.36;
-          audio.playChestLocked();
-          void haptics.medium();
-          const condText = req.op === '==' ? `= ${req.value}` : `≥ ${req.value}`;
-          this.showToast(`寶箱鎖定中！需要頂面 ${condText}（目前為 ${this.faces.top}）`);
-        } else {
-          chest.opened = true;
-          chest.badgeSprite.visible = false;
-          this.inventory[chest.def.item]++;
-          audio.playChestOpen();
-          void haptics.success();
-          const label =
-            chest.def.item === 'heal'
-              ? `回復藥水 (+${POTION_HEAL} HP)`
-              : chest.def.item === 'lucky6'
-                ? '幸運六面 (必出 6 暴擊)'
-                : '鐵壁護盾 (2 回合免傷)';
-          this.showToast(`解鎖寶箱！獲得【${label}】`);
-          this.spawnBurst(chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xffd359, 16);
-        }
-      }
-    }
+    // Chests are solid obstacles handled in requestRoll (locked -> bounce; unlocked -> knock open)
 
     // 2. Monster encounter (supports 1x1 and 2x2 Boss footprints) -> Start Battle!
     for (const mons of this.world.monsters) {
@@ -1366,6 +1432,7 @@ export class GameEngine {
       isCritAmbush,
       shieldTurns: 0,
       lucky6Armed: false,
+      cursedNextRoll: this.cursedNextRoll,
       turnCount: 0,
       isRolling: false,
     };
@@ -1402,6 +1469,28 @@ export class GameEngine {
     this.emitHud();
   }
 
+  private unlockEligibleChests(): number {
+    if (!this.world) return 0;
+    let unlockedCount = 0;
+    for (const chest of this.world.chests) {
+      if (!chest.locked || chest.opened) continue;
+      const allGuardsDead = chest.guardMonsterIds.every((id) => {
+        const m = this.world?.monsters.find((mon) => mon.def.id === id);
+        return !m || m.defeated;
+      });
+      if (allGuardsDead) {
+        unlockChestVisual(chest);
+        unlockedCount++;
+        this.spawnBurst(
+          chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
+          0xffd359,
+          20
+        );
+      }
+    }
+    return unlockedCount;
+  }
+
   private defeatActiveMonster(): void {
     const mons = this.activeMonsterRef;
     if (!mons || !this.world) return;
@@ -1410,6 +1499,9 @@ export class GameEngine {
     this.activeBattle = null;
     this.activeMonsterRef = null;
     void haptics.success();
+
+    // Unlock any chests guarded by this monster!
+    const chestsUnlockedNow = this.unlockEligibleChests();
 
     // World Boss gets a full cinematic 3D collapse & victory celebration sequence!
     if (mons.def.kind === 'boss') {
@@ -1471,6 +1563,7 @@ export class GameEngine {
       }
     }
 
+    const chestNote = chestsUnlockedNow > 0 ? ' · 🔓 寶箱已解鎖！' : '';
     const remaining = this.world.monsters.filter((m) => !m.defeated).length;
     if (remaining === 0 && !this.world.portal.unlocked) {
       this.world.portal.unlocked = true;
@@ -1478,17 +1571,17 @@ export class GameEngine {
       this.spawnBurst(this.world.portal.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffd359, 24);
       this.showToast(
         this.currentLevel.isTutorial
-          ? '太棒了！走進金色傳送門完成新手教學！'
-          : '全部守衛已擊倒！金色傳送門已開啟！'
+          ? '擊敗史萊姆！左側寶箱已解鎖，也可直接踏進金色傳送門！'
+          : `全部守衛已擊倒！金色傳送門已開啟！${chestNote}`
       );
     } else if (justUnsealed) {
       audio.playBossUnseal();
       void haptics.heavy();
-      this.showToast(`⚡ 封印解除！機關已啟動，討伐 ${unsealedBossName || '關底首領'}！`);
+      this.showToast(`⚡ 封印解除！機關已啟動，討伐 ${unsealedBossName || '關底首領'}！${chestNote}`);
     } else if (remainingGuardians > 0 && this.world.monsters.some((m) => m.sealed)) {
-      this.showToast(`擊敗 ${mons.def.name}！還剩 ${remainingGuardians} 位守衛即可解除封印`);
+      this.showToast(`擊敗 ${mons.def.name}！還剩 ${remainingGuardians} 位守衛${chestNote}`);
     } else {
-      this.showToast(`擊敗 ${mons.def.name}！剩餘守衛：${remaining}`);
+      this.showToast(`擊敗 ${mons.def.name}！剩餘守衛：${remaining}${chestNote}`);
     }
   }
 
@@ -1600,14 +1693,14 @@ export class GameEngine {
         instruction: '雙指拖曳可旋轉角度、雙指捏合可縮放畫面（或點右上角 🎥 快速切換視角）',
       },
       {
-        done: chestDone,
-        title: '步驟 3/4 · 控骰開寶箱',
-        instruction: '寶箱上方會顯示解鎖點數！翻出頂面 ≥ 4 踩上左側寶箱領取回復藥水',
+        done: battleDone,
+        title: '步驟 3/4 · 先手點數戰鬥',
+        instruction: '撞擊右側史萊姆會直接用「頂面點數」造成先手傷害（6 點再觸發暴擊！）',
       },
       {
-        done: battleDone,
-        title: '步驟 4/4 · 先手點數戰鬥',
-        instruction: '撞擊右側史萊姆會直接用「頂面點數」造成先手傷害（6 點再觸發暴擊！）',
+        done: chestDone,
+        title: '步驟 4/4 · 擊敗怪物開寶箱',
+        instruction: '擊敗怪物後寶箱封印才會解除！撞擊左側解鎖的寶箱領取藥水（未解鎖前撞上會彈開）',
       },
     ];
 
@@ -1739,6 +1832,7 @@ export class GameEngine {
       chestsOpened,
       chestsTotal,
       portalUnlocked: this.world?.portal.unlocked ?? false,
+      cursedNextRoll: this.cursedNextRoll,
       faces: { ...this.faces },
       rollPreviews: this.getScreenRollPreviews(),
       inventory: { ...this.inventory },
@@ -2043,18 +2137,24 @@ export class GameEngine {
       }
     }
 
-    // 5. Chests idle gem/badge float, wrong-face shake & lid opening animation
+    // 5. Chests idle gem/badge/lockRing float, locked shake & lid opening animation
     for (const chest of this.world.chests) {
       if (chest.opened) {
         chest.openAnim = Math.min(1, chest.openAnim + dt * 4.5);
         chest.lidPivot.rotation.x = -chest.openAnim * 1.65;
         chest.gemMesh.visible = false;
+        chest.lockRing.visible = false;
         chest.badgeSprite.visible = false;
         chest.group.rotation.z = 0;
       } else {
         chest.gemMesh.position.y = 1.12 + Math.sin(this.time * 3.2) * 0.12;
         chest.gemMesh.rotation.y += dt * 1.8;
         chest.badgeSprite.position.y = 1.88 + Math.sin(this.time * 2.6) * 0.08;
+        if (chest.locked) {
+          chest.lockRing.rotation.z += dt * 1.3;
+          const pulse = 1 + Math.sin(this.time * 4.2) * 0.06;
+          chest.lockRing.scale.setScalar(pulse);
+        }
         if (chest.shakeTimer > 0) {
           chest.shakeTimer = Math.max(0, chest.shakeTimer - dt);
           chest.group.rotation.z = Math.sin(chest.shakeTimer * 48) * 0.16;
@@ -2214,7 +2314,9 @@ export class GameEngine {
     trap.triggerAnim = 1.0;
     this.trapCooldown = 1.55;
     this.bufferedDir = null;
-    this.hp = Math.max(0, this.hp - trap.def.damage);
+    if (trap.def.kind !== 'curse') {
+      this.hp = Math.max(0, this.hp - trap.def.damage);
+    }
     this.camShakeTimer = 0.34;
     this.camShakeIntensity = trap.def.kind === 'flame' ? 0.58 : 0.44;
     void haptics.heavy();
@@ -2295,35 +2397,27 @@ export class GameEngine {
         tone: 'orange',
       });
     } else {
-      // Curse trap: flips die in mid-air so top face becomes 1!
+      // Curse trap: inflicts negative status — next battle attack roll is guaranteed to be 1!
+      this.cursedNextRoll = true;
       audio.playTrapCurse();
       this.hurtFlashTimer = 0.56;
       this.hurtFlashColor.setHex(0xa855f7);
       this.spawnBurst(curPos, 0xc084fc, 24);
-      const cursedQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
-      this.faces = {
-        top: 1,
-        bottom: 6,
-        north: 5,
-        south: 2,
-        east: 3,
-        west: 4,
-      };
       this.recoilAnim = {
-        mode: 'curseFlip',
+        mode: 'hop',
         startPos: curPos,
         endPos: curPos.clone(),
         targetGrid: this.gridPos.clone(),
         startQuat: curQuat,
-        endQuat: cursedQuat,
-        peakHeight: 2.35,
+        endQuat: curQuat.clone(),
+        peakHeight: 1.65,
         elapsed: 0,
-        duration: 0.48,
+        duration: 0.4,
       };
       this.onTrapHit?.({
         kind: 'curse',
-        title: `☠️ 厄運陣 -${trap.def.damage} HP`,
-        subtitle: '骰子頂面被強制翻轉為 1 點！',
+        title: '🔮 中了厄運詛咒！',
+        subtitle: '負面狀態：下一次戰鬥攻擊必定為 1 點！',
         tone: 'purple',
       });
     }
@@ -2446,7 +2540,7 @@ export class GameEngine {
         this.camShakeIntensity = 0.56;
         void haptics.heavy();
         const burstOrigin = d.origin.clone().add(new THREE.Vector3(0, 0.5, 0));
-        const skinColor = this.diceSkin === 'glass' ? 0x7ce8ff : 0xfbf7ee;
+        const skinColor = this.diceSkin === 'slime' ? 0x4ade80 : 0xfbf7ee;
         this.spawnBurst(burstOrigin, 0xff3b2f, 28);
         this.spawnBurst(burstOrigin, skinColor, 24);
         this.spawnBurst(burstOrigin, 0x242834, 14);
@@ -2559,11 +2653,18 @@ export class GameEngine {
       const b = this.bumpAnim;
       b.elapsed += dt;
       const t = Math.min(1, b.elapsed / b.duration);
-      const offset = Math.sin(t * Math.PI) * 0.26;
+      const pushDist = b.pushDist ?? 0.26;
+      const bounceHeight = b.bounceHeight ?? 0;
+      const offset = Math.sin(t * Math.PI) * pushDist;
+      const arcY = Math.sin(t * Math.PI) * bounceHeight;
       this.diceGroup.position.copy(b.origin).addScaledVector(b.dir, offset);
+      this.diceGroup.position.y += arcY;
       if (t >= 1) {
         this.diceGroup.position.copy(b.origin);
         this.bumpAnim = null;
+        if (bounceHeight > 0.2) {
+          this.squashTimer = 0.14;
+        }
       }
     } else if (this.ridingPlatform) {
       this.gridPos.copy(this.ridingPlatform.currentGrid);
@@ -2574,7 +2675,7 @@ export class GameEngine {
       );
     }
 
-    // Hurt emissive flash on hero dice materials
+    // Hurt / curse / slime emissive glow on hero dice materials
     if (this.hurtFlashTimer > 0) {
       this.hurtFlashTimer = Math.max(0, this.hurtFlashTimer - dt);
       const pulse = Math.abs(Math.sin(this.hurtFlashTimer * 28)) * 0.72;
@@ -2582,9 +2683,15 @@ export class GameEngine {
         m.emissive.copy(this.hurtFlashColor);
         m.emissiveIntensity = pulse;
       }
-    } else if (this.diceSkin === 'glass') {
+    } else if (this.cursedNextRoll) {
+      const cursePulse = 0.16 + Math.sin(this.time * 4.8) * 0.08;
       for (const m of this.diceMaterials) {
-        m.emissive.setHex(0x38bdf8);
+        m.emissive.setHex(0xa855f7);
+        m.emissiveIntensity = cursePulse;
+      }
+    } else if (this.diceSkin === 'slime') {
+      for (const m of this.diceMaterials) {
+        m.emissive.setHex(0x16a34a);
         m.emissiveIntensity = 0.14;
       }
     } else {
@@ -2593,10 +2700,25 @@ export class GameEngine {
       }
     }
 
-    // Gently spin inner glowing crystal core inside the Glass Dice skin
-    if (this.glassAccessoryGroup.visible) {
-      this.glassCore.rotation.y += dt * 1.4;
-      this.glassCore.rotation.x += dt * 0.75;
+    // Periodic subtle purple curse wisp while next-attack-1 debuff is active
+    if (this.cursedNextRoll && this.screen === 'playing' && !this.deathAnim && !this.fallAnim) {
+      this.curseParticleTimer -= dt;
+      if (this.curseParticleTimer <= 0) {
+        this.curseParticleTimer = 0.52;
+        this.spawnBurst(
+          this.diceGroup.position.clone().add(new THREE.Vector3(0, 0.35, 0)),
+          0xc084fc,
+          3
+        );
+      }
+    }
+
+    // Gently bob & squish inner emerald slime nucleus + bubbles inside the Slime Dice skin
+    if (this.slimeAccessoryGroup.visible) {
+      this.slimeCore.rotation.y += dt * 1.1;
+      this.slimeCore.rotation.x += dt * 0.55;
+      const squish = Math.sin(this.time * 3.8) * 0.06;
+      this.slimeCore.scale.set(1.08 + squish, 0.92 - squish, 1.08 + squish);
     }
 
     // Subtle world-space vertical squash on landing via diceGroup (keeps rotated diceMesh undistorted!)

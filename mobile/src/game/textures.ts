@@ -315,7 +315,7 @@ function makeClassicFaceTexture(value: number): {
   return { map, normalMap, roughnessMap };
 }
 
-function makeGlassFaceTexture(value: number): {
+function makeSlimeFaceTexture(value: number): {
   map: THREE.CanvasTexture;
   normalMap: THREE.DataTexture;
   roughnessMap: THREE.CanvasTexture;
@@ -325,121 +325,107 @@ function makeGlassFaceTexture(value: number): {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
 
-  // True Fresnel crystal glass body: ultra-clear center, richer refractive ice-cyan toward edges
-  const fresnel = ctx.createRadialGradient(
-    size * 0.45,
-    size * 0.42,
-    size * 0.08,
+  // Juicy semi-translucent emerald slime jelly base (richer & less overly transparent!)
+  const bg = ctx.createRadialGradient(
+    size * 0.4,
+    size * 0.34,
+    size * 0.06,
     size * 0.5,
     size * 0.5,
-    size * 0.72
+    size * 0.76
   );
-  fresnel.addColorStop(0, 'rgba(232, 252, 255, 0.24)');
-  fresnel.addColorStop(0.56, 'rgba(165, 232, 255, 0.36)');
-  fresnel.addColorStop(0.84, 'rgba(92, 200, 248, 0.54)');
-  fresnel.addColorStop(1, 'rgba(42, 152, 224, 0.72)');
-  ctx.fillStyle = fresnel;
+  bg.addColorStop(0, '#b2ffc9');
+  bg.addColorStop(0.42, '#53e389');
+  bg.addColorStop(0.8, '#24ab5c');
+  bg.addColorStop(1, '#157a42');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  // Crisp multi-layer diagonal cut-glass specular reflection bands
+  // Glossy wet-jelly top-left sheen highlight
   ctx.save();
-  const glare1 = ctx.createLinearGradient(0, 0, size * 0.45, size * 0.45);
-  glare1.addColorStop(0, 'rgba(255, 255, 255, 0.62)');
-  glare1.addColorStop(0.6, 'rgba(255, 255, 255, 0.24)');
-  glare1.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = glare1;
+  ctx.translate(size * 0.25, size * 0.16);
+  ctx.rotate(-0.32);
+  const sheen = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 0.19);
+  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.56)');
+  sheen.addColorStop(0.65, 'rgba(220, 255, 232, 0.22)');
+  sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = sheen;
   ctx.beginPath();
-  ctx.moveTo(14, 0);
-  ctx.lineTo(132, 0);
-  ctx.lineTo(0, 132);
-  ctx.lineTo(0, 14);
-  ctx.closePath();
+  ctx.ellipse(0, 0, size * 0.19, size * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-  ctx.beginPath();
-  ctx.moveTo(164, 0);
-  ctx.lineTo(202, 0);
-  ctx.lineTo(0, 202);
-  ctx.lineTo(0, 164);
-  ctx.closePath();
-  ctx.fill();
-
-  // Subtle lower-right caustic bounce gleam
-  const caustic = ctx.createRadialGradient(
-    size * 0.82,
-    size * 0.82,
-    4,
-    size * 0.82,
-    size * 0.82,
-    size * 0.28
-  );
-  caustic.addColorStop(0, 'rgba(230, 252, 255, 0.45)');
-  caustic.addColorStop(1, 'rgba(230, 252, 255, 0)');
-  ctx.fillStyle = caustic;
-  ctx.fillRect(0, 0, size, size);
   ctx.restore();
 
-  // Precision double-cut crystal glass bevel borders (sharp white specular + internal refraction rim)
-  const pad = 20;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-  ctx.lineWidth = 6.5;
+  // Cute suspended jelly air bubbles tucked around the edges so they never clash with pips
+  const bubbles: Array<[number, number, number]> = [
+    [0.82, 0.16, 15],
+    [0.87, 0.24, 8],
+    [0.16, 0.83, 13],
+    [0.24, 0.87, 7],
+    [0.84, 0.82, 11],
+    [0.15, 0.2, 9],
+    [0.5, 0.13, 7],
+    [0.52, 0.87, 8],
+  ];
+  for (const [bx, by, br] of bubbles) {
+    const cx = bx * size;
+    const cy = by * size;
+    const bGrad = ctx.createRadialGradient(cx - br * 0.3, cy - br * 0.3, 1, cx, cy, br);
+    bGrad.addColorStop(0, 'rgba(240, 255, 245, 0.52)');
+    bGrad.addColorStop(0.7, 'rgba(180, 255, 208, 0.22)');
+    bGrad.addColorStop(1, 'rgba(16, 110, 56, 0.22)');
+    ctx.fillStyle = bGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, br, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.beginPath();
+    ctx.arc(cx - br * 0.32, cy - br * 0.32, br * 0.26, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft glossy rounded jelly bevel frame
+  const pad = 22;
+  ctx.strokeStyle = 'rgba(218, 255, 230, 0.74)';
+  ctx.lineWidth = 5.5;
   ctx.beginPath();
   ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 42);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(8, 56, 112, 0.44)';
+  ctx.strokeStyle = 'rgba(10, 74, 38, 0.3)';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.roundRect(pad + 6, pad + 6, size - (pad + 6) * 2, size - (pad + 6) * 2, 36);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(224, 250, 255, 0.72)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(pad + 10, pad + 10, size - (pad + 10) * 2, size - (pad + 10) * 2, 32);
-  ctx.stroke();
-
-  // Crisp top-left corner crystal sparkle glint
-  const glint = ctx.createRadialGradient(pad + 18, pad + 18, 1, pad + 18, pad + 18, 26);
-  glint.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-  glint.addColorStop(0.45, 'rgba(224, 248, 255, 0.42)');
-  glint.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = glint;
-  ctx.beginPath();
-  ctx.arc(pad + 18, pad + 18, 26, 0, Math.PI * 2);
-  ctx.fill();
-
   const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
   const pipRadius = value === 1 ? 50 : 30;
   const isRuby = value === 1 || value === 4;
 
-  // Much deeper, darker, 100%-opaque carved gemstone pips for jewel-like contrast on clear glass
+  // Deep dark recessed pips for ultra-crisp legibility on emerald slime jelly
   const palette = isRuby
     ? {
-        rimLight: 'rgba(255, 255, 255, 0.96)',
-        rimDark: 'rgba(10, 32, 68, 0.56)',
-        deepWall: '#2b0109',
-        midFill: '#7d0622',
-        floorBounce: '#c2113a',
-        crescent: 'rgba(255, 198, 214, 0.66)',
+        rimLight: 'rgba(224, 255, 234, 0.88)',
+        rimDark: 'rgba(8, 56, 28, 0.46)',
+        deepWall: '#330308',
+        midFill: '#961020',
+        floorBounce: '#db273a',
+        crescent: 'rgba(255, 206, 212, 0.6)',
       }
     : {
-        rimLight: 'rgba(255, 255, 255, 0.96)',
-        rimDark: 'rgba(6, 22, 54, 0.58)',
-        deepWall: '#020617',
-        midFill: '#0a1942',
-        floorBounce: '#183a7d',
-        crescent: 'rgba(186, 232, 255, 0.58)',
+        rimLight: 'rgba(224, 255, 234, 0.88)',
+        rimDark: 'rgba(6, 48, 24, 0.48)',
+        deepWall: '#03140b',
+        midFill: '#0b2f1c',
+        floorBounce: '#195735',
+        crescent: 'rgba(187, 247, 208, 0.54)',
       };
 
   for (const [nx, ny] of pips) {
-    // Delicate frosted etched-glass rim collar so dark recessed pips look precision-engraved
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.64)';
+    ctx.fillStyle = 'rgba(220, 255, 232, 0.45)';
     ctx.beginPath();
-    ctx.arc(nx * size, ny * size, pipRadius * 1.15, 0, Math.PI * 2);
+    ctx.arc(nx * size, ny * size, pipRadius * 1.13, 0, Math.PI * 2);
     ctx.fill();
 
     drawConcavePip(ctx, nx * size, ny * size, pipRadius, palette);
@@ -449,7 +435,7 @@ function makeGlassFaceTexture(value: number): {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
 
-  const { normalMap, roughnessMap } = buildRecessedMaps(size, pips, pipRadius, 0.03, 0.14, 0.92);
+  const { normalMap, roughnessMap } = buildRecessedMaps(size, pips, pipRadius, 0.08, 0.16, 0.9);
 
   return { map, normalMap, roughnessMap };
 }
@@ -466,23 +452,21 @@ function makeGlassFaceTexture(value: number): {
 export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshPhysicalMaterial[] {
   const order = [3, 4, 6, 1, 5, 2];
   return order.map((faceVal) => {
-    if (skin === 'glass') {
-      const { map, normalMap, roughnessMap } = makeGlassFaceTexture(faceVal);
+    if (skin === 'slime') {
+      const { map, normalMap, roughnessMap } = makeSlimeFaceTexture(faceVal);
       return new THREE.MeshPhysicalMaterial({
         map,
         normalMap,
-        normalScale: new THREE.Vector2(1.45, 1.45),
+        normalScale: new THREE.Vector2(1.42, 1.42),
         roughnessMap,
         roughness: 0.9,
-        metalness: 0.06,
+        metalness: 0.03,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
-        reflectivity: 1.0,
-        ior: 1.52,
+        clearcoatRoughness: 0.06,
         transparent: true,
-        opacity: 1.0,
-        emissive: new THREE.Color(0x0ea5e9),
-        emissiveIntensity: 0.08,
+        opacity: 0.82,
+        emissive: new THREE.Color(0x16a34a),
+        emissiveIntensity: 0.14,
       });
     }
     const { map, normalMap, roughnessMap } = makeClassicFaceTexture(faceVal);
@@ -501,58 +485,57 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshPhy
 
 /**
  * Builds extra 3D attachments mounted inside the hero dice mesh:
- *  - glassGroup: delicate faceted crystal prism heart + internal refraction gleam inside the clear glass cube
+ *  - slimeGroup: cute glowing emerald slime nucleus + floating jelly bubbles inside the semi-translucent slime cube
  */
-export function createDiceSkinAccessories(diceSize: number): {
-  glassGroup: THREE.Group;
-  glassCore: THREE.Mesh;
+export function createDiceSkinAccessories(_diceSize: number): {
+  slimeGroup: THREE.Group;
+  slimeCore: THREE.Mesh;
 } {
-  const glassGroup = new THREE.Group();
+  const slimeGroup = new THREE.Group();
 
-  // Subtle internal crystal refraction wireframe prism
-  const innerPrism = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.OctahedronGeometry(diceSize * 0.31, 0)),
-    new THREE.LineBasicMaterial({
-      color: 0xf0fcff,
-      transparent: true,
-      opacity: 0.65,
-    })
-  );
-  innerPrism.renderOrder = 1;
-  glassGroup.add(innerPrism);
-
-  // Delicate multifaceted diamond core glowing softly inside the clear glass
-  const glassCore = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.27, 0),
+  // Soft glowing jelly slime nucleus floating at the heart of the die
+  const slimeCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 16, 12),
     new THREE.MeshPhysicalMaterial({
-      color: 0xe6fbff,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 1.15,
-      roughness: 0.04,
-      metalness: 0.25,
+      color: 0x86efac,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.85,
+      roughness: 0.12,
+      metalness: 0.05,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
+      clearcoatRoughness: 0.05,
     })
   );
-  glassCore.renderOrder = 1;
-  glassGroup.add(glassCore);
+  slimeCore.scale.set(1.08, 0.92, 1.08);
+  slimeCore.renderOrder = 1;
+  slimeGroup.add(slimeCore);
 
-  // Ultra-slim ice-crystal refractive halo ring
-  const innerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.38, 0.019, 8, 28),
-    new THREE.MeshBasicMaterial({
-      color: 0xe0f8ff,
-      transparent: true,
-      opacity: 0.68,
-    })
-  );
-  innerRing.rotation.x = Math.PI * 0.35;
-  innerRing.renderOrder = 1;
-  glassCore.add(innerRing);
+  // Floating translucent jelly air bubbles orbiting gently inside the slime body
+  const bubbleMat = new THREE.MeshStandardMaterial({
+    color: 0xe6ffef,
+    emissive: 0x4ade80,
+    emissiveIntensity: 0.45,
+    roughness: 0.1,
+    transparent: true,
+    opacity: 0.76,
+  });
+  const bubbleSpecs: Array<[number, number, number, number]> = [
+    [0.34, 0.24, 0.2, 0.095],
+    [-0.3, 0.28, -0.22, 0.08],
+    [0.22, -0.3, -0.28, 0.075],
+    [-0.32, -0.22, 0.26, 0.085],
+    [0.06, 0.38, -0.1, 0.065],
+  ];
+  for (const [bx, by, bz, br] of bubbleSpecs) {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(br, 10, 8), bubbleMat);
+    bubble.position.set(bx, by, bz);
+    bubble.renderOrder = 1;
+    slimeCore.add(bubble);
+  }
 
-  glassGroup.visible = false;
+  slimeGroup.visible = false;
 
-  return { glassGroup, glassCore };
+  return { slimeGroup, slimeCore };
 }
 
 export function createTileTexture(
