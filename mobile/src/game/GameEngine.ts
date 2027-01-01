@@ -886,12 +886,16 @@ export class GameEngine {
     }
 
     // 1b. Solid Chest interaction: chests can NEVER be rolled over (always bounce back!)
+    // Requires BOTH guarding monster(s) defeated AND top-face pip condition satisfied!
     for (const chest of this.world.chests) {
       if (
         chest.def.x === tx &&
         chest.def.z === tz &&
         Math.abs(chest.def.y - ty) < 0.5
       ) {
+        const req = chest.def.requirement;
+        const condText = req.op === '==' ? `= ${req.value}` : `≥ ${req.value}`;
+
         if (!chest.opened && chest.locked) {
           this.bumpAnim = {
             origin: this.diceGroup.position.clone(),
@@ -904,10 +908,30 @@ export class GameEngine {
           chest.shakeTimer = 0.42;
           audio.playChestLocked();
           void haptics.medium();
-          this.showToast(`🔒 寶箱封印中！先擊敗【${chest.guardLabel}】才能開啟！`);
+          this.showToast(
+            `🔒 寶箱封印中！先擊敗【${chest.guardLabel}】（開箱條件：頂面 ${condText}）`
+          );
           return;
         }
         if (!chest.opened && !chest.locked) {
+          const faceOk =
+            req.op === '==' ? this.faces.top === req.value : this.faces.top >= req.value;
+          if (!faceOk) {
+            this.bumpAnim = {
+              origin: this.diceGroup.position.clone(),
+              dir: new THREE.Vector3(dx, 0, dz),
+              elapsed: 0,
+              duration: 0.24,
+              pushDist: 0.56,
+              bounceHeight: 0.44,
+            };
+            chest.shakeTimer = 0.42;
+            audio.playChestLocked();
+            void haptics.medium();
+            this.showToast(`🎲 點數不符！需要頂面 ${condText}（目前為 ${this.faces.top}）`);
+            return;
+          }
+
           this.bumpAnim = {
             origin: this.diceGroup.position.clone(),
             dir: new THREE.Vector3(dx, 0, dz),
@@ -1699,8 +1723,8 @@ export class GameEngine {
       },
       {
         done: chestDone,
-        title: '步驟 4/4 · 擊敗怪物開寶箱',
-        instruction: '擊敗怪物後寶箱封印才會解除！撞擊左側解鎖的寶箱領取藥水（未解鎖前撞上會彈開）',
+        title: '步驟 4/4 · 解封與控骰開箱',
+        instruction: '擊敗怪物解封後，翻出頂面 ≥ 4 撞擊左側寶箱即可開啟（條件不符會彈開）',
       },
     ];
 

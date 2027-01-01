@@ -1076,11 +1076,25 @@ function createFloatingBadge(
   return sprite;
 }
 
+function makeChestBadge(def: ChestDef, locked: boolean): THREE.Sprite {
+  const isExact = def.requirement.op === '==';
+  const reqText = isExact ? `= ${def.requirement.value}` : `≥ ${def.requirement.value}`;
+  if (locked) {
+    return createFloatingBadge(`🔒 🎲 ${reqText}`, '#fff1f2', '#e11d48', '#881337');
+  }
+  return createFloatingBadge(
+    `🎲 ${reqText}`,
+    isExact ? '#fff3cf' : '#fdfaf2',
+    isExact ? '#e08b14' : '#2cb36e',
+    isExact ? '#9c3614' : '#184e34'
+  );
+}
+
 export function unlockChestVisual(chest: BuiltChest): void {
   chest.locked = false;
   chest.lockRing.visible = false;
   const oldMat = chest.badgeSprite.material as THREE.SpriteMaterial;
-  const nextSprite = createFloatingBadge('✨ 撞擊開啟', '#fff7d6', '#f59e0b', '#8c3b00');
+  const nextSprite = makeChestBadge(chest.def, false);
   const nextMat = nextSprite.material as THREE.SpriteMaterial;
   oldMat.map?.dispose();
   oldMat.map = nextMat.map;
@@ -1136,7 +1150,7 @@ function createChestMesh(
   gemMesh.position.set(0, 1.12, 0);
   group.add(gemMesh);
 
-  // Crimson-purple magic seal ring orbiting locked chests until guarding monster(s) are defeated
+  // Crimson magic seal ring orbiting locked chests until guarding monster(s) are defeated
   const locked = guardMonsterIds.length > 0;
   const lockRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.84, 0.06, 8, 28),
@@ -1154,9 +1168,7 @@ function createChestMesh(
   lockRing.visible = locked;
   group.add(lockRing);
 
-  const badgeSprite = locked
-    ? createFloatingBadge('🔒 擊敗怪物', '#fff1f2', '#e11d48', '#881337')
-    : createFloatingBadge('✨ 撞擊開啟', '#fff7d6', '#f59e0b', '#8c3b00');
+  const badgeSprite = makeChestBadge(def, locked);
   badgeSprite.position.set(0, 1.85, 0);
   badgeSprite.scale.set(1.62, 0.62, 1);
   group.add(badgeSprite);
