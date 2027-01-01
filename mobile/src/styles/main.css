@@ -646,7 +646,7 @@ body {
 
 .toast-banner {
   position: absolute;
-  top: calc(var(--safe-top) + 68px);
+  top: calc(var(--safe-top) + 114px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
@@ -658,7 +658,7 @@ body {
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100% - 28px);
   overflow: hidden;
   text-overflow: ellipsis;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
@@ -1897,9 +1897,9 @@ body {
   flex-direction: row;
   align-items: center;
   justify-content: space-around;
-  gap: 24px;
-  padding: calc(var(--safe-top) + 18px) calc(var(--safe-right) + 32px)
-    calc(var(--safe-bottom) + 18px) calc(var(--safe-left) + 32px);
+  gap: 20px;
+  padding: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 24px)
+    calc(var(--safe-bottom) + 12px) calc(var(--safe-left) + 24px);
 }
 
 .app-shell.layout-landscape .menu-header {
@@ -1907,104 +1907,203 @@ body {
 }
 
 .app-shell.layout-landscape .emblem-die {
-  width: 68px;
-  height: 68px;
-  margin-bottom: 8px;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
 }
 
 .app-shell.layout-landscape .game-title {
-  font-size: 38px;
+  font-size: 36px;
 }
 
 .app-shell.layout-landscape .menu-actions {
-  max-width: 310px;
+  max-width: 300px;
+  gap: 9px;
+}
+
+/* Push landscape HUD tightly toward all 4 corners to maximize 3D board visibility */
+.app-shell.layout-landscape .hud-layer {
+  padding: calc(var(--safe-top) + 6px) calc(var(--safe-right) + 8px)
+    calc(var(--safe-bottom) + 6px) calc(var(--safe-left) + 8px);
 }
 
 .app-shell.layout-landscape .hud-top-wrap {
-  padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 18px) 0
-    calc(var(--safe-left) + 18px);
+  padding: 0;
+  gap: 5px;
+}
+
+.app-shell.layout-landscape .hud-stat-group {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.app-shell.layout-landscape .stat-pill {
+  padding: 4px 9px;
+  gap: 5px;
+}
+
+.app-shell.layout-landscape .bar-track {
+  width: 58px;
+  height: 8px;
+}
+
+.app-shell.layout-landscape .stat-label {
+  font-size: 11px;
+}
+
+.app-shell.layout-landscape .stat-num {
+  font-size: 13px;
+}
+
+.app-shell.layout-landscape .obj-pill {
+  font-size: 12px;
+}
+
+.app-shell.layout-landscape .hud-tool-group {
+  gap: 6px;
+}
+
+.app-shell.layout-landscape .icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  font-size: 15px;
+}
+
+.app-shell.layout-landscape .toast-banner {
+  top: calc(var(--safe-top) + 52px);
+  font-size: 13px;
+  padding: 7px 15px;
 }
 
 .app-shell.layout-landscape .tutorial-banner {
-  max-width: 460px;
-  margin: 6px auto 0;
-  padding: 7px 12px;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 6px 11px;
 }
 
 .app-shell.layout-landscape .hud-bottom {
-  padding: 0 calc(var(--safe-right) + 20px) calc(var(--safe-bottom) + 10px)
-    calc(var(--safe-left) + 20px);
+  padding: 0;
 }
 
 .app-shell.layout-landscape .dpad-pad {
-  width: 126px;
-  height: 126px;
+  width: 116px;
+  height: 116px;
 }
 
 .app-shell.layout-landscape .dpad-btn {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.app-shell.layout-landscape .dpad-arrow {
+  font-size: 11px;
+}
+
+.app-shell.layout-landscape .dpad-preview {
+  font-size: 12px;
 }
 
 .app-shell.layout-landscape .dpad-up,
 .app-shell.layout-landscape .dpad-down {
-  left: 42px;
+  left: 39px;
 }
 
 .app-shell.layout-landscape .dpad-left,
 .app-shell.layout-landscape .dpad-right {
-  top: 42px;
+  top: 39px;
 }
 
 .app-shell.layout-landscape .dpad-center {
-  top: 46px;
-  left: 46px;
-  width: 34px;
-  height: 34px;
+  top: 42px;
+  left: 42px;
+  width: 32px;
+  height: 32px;
 }
 
-.app-shell.layout-landscape .hero-die-card {
-  padding: 8px 12px;
-  gap: 8px;
-}
-
-.app-shell.layout-landscape .hero-die-svg {
-  width: 44px;
-  height: 44px;
-}
-
-.app-shell.layout-landscape .modal-backdrop {
-  padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 22px)
-    calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 22px);
-}
-
-.app-shell.layout-landscape .modal-card {
-  max-width: 470px;
-  padding: 16px 20px;
-}
-
-.app-shell.layout-landscape .battle-card {
-  max-width: 560px;
-  padding: 14px 18px;
-}
-
-.app-shell.layout-landscape .battle-stage {
-  padding: 8px 0 6px;
+.app-shell.layout-landscape .hud-right-dock {
   gap: 6px;
 }
 
-.app-shell.layout-landscape .battle-die-display {
-  width: 96px;
-  height: 96px;
+.app-shell.layout-landscape .hero-die-card {
+  padding: 6px 10px;
+  gap: 7px;
+  border-radius: 16px;
 }
 
-.app-shell.layout-landscape .battle-items-row {
-  margin: 8px 0;
+.app-shell.layout-landscape .hero-die-svg {
+  width: 40px;
+  height: 40px;
 }
 
-.app-shell.layout-landscape .btn-battle-roll {
-  padding: 11px 20px;
-  font-size: 16px;
+.app-shell.layout-landscape .hero-die-label {
+  font-size: 10px;
+}
+
+.app-shell.layout-landscape .hero-die-status {
+  font-size: 12px;
+}
+
+.app-shell.layout-landscape .quick-heal-btn {
+  width: 42px;
+  height: 42px;
+}
+
+.app-shell.layout-landscape .modal-backdrop {
+  padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 18px)
+    calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 18px);
+}
+
+.app-shell.layout-landscape .modal-card {
+  max-width: 460px;
+  padding: 14px 18px;
+}
+
+/* Proportionally scale the entire Battle Modal so it fits 100% full-view with zero scrolling */
+.app-shell.layout-landscape #modal-battle {
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-shell.layout-landscape .battle-card {
+  width: 382px;
+  max-width: 382px;
+  max-height: none;
+  overflow: visible;
+  padding: 18px;
+  gap: 11px;
+  transform: scale(var(--battle-scale, 0.66));
+  transform-origin: center center;
+  animation: fadeIn 0.16s ease-out;
+}
+
+.app-shell.layout-landscape .battle-stage {
+  padding: 46px 12px 12px;
+  gap: 10px;
+}
+
+.app-shell.layout-landscape .compact-card {
+  max-width: 340px;
+  padding: 14px 18px;
+}
+
+.app-shell.layout-landscape .compact-card h2 {
+  font-size: 20px;
+}
+
+.app-shell.layout-landscape .modal-sub {
+  margin: 4px 0 10px;
+  font-size: 13px;
+}
+
+.app-shell.layout-landscape .modal-stack {
+  gap: 7px;
+}
+
+.app-shell.layout-landscape .modal-stack .btn {
+  padding: 9px 16px;
+  font-size: 14px;
 }
 
 .app-shell.layout-landscape .boss-intro-banner {
@@ -2020,4 +2119,5 @@ body {
 .app-shell.layout-landscape .boss-intro-name {
   font-size: 28px;
 }
+
 

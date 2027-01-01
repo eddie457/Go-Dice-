@@ -284,6 +284,10 @@ function applyOrientationLayout(tryNativeLock = false): void {
   appShell.classList.toggle('force-landscape-rotate', forceRotate);
   appShell.classList.toggle('layout-landscape', isLandscapeLayout);
 
+  const availH = forceRotate ? window.innerWidth : window.innerHeight;
+  const battleScale = Math.min(1, Math.max(0.54, (availH - 22) / 565));
+  appShell.style.setProperty('--battle-scale', battleScale.toFixed(3));
+
   if (tryNativeLock) {
     const orientApi = screen.orientation as ScreenOrientation & {
       lock?: (orientation: string) => Promise<void>;
