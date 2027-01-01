@@ -132,12 +132,15 @@ export interface Inventory {
   shield: number;
 }
 
+export type DiceSkinId = 'classic' | 'plush' | 'glass';
+
 export interface GameSettings {
   bgmVolume: number;
   sfxVolume: number;
   showDpad: boolean;
   haptics: boolean;
   cameraPreset: 'iso' | 'top';
+  diceSkin: DiceSkinId;
 }
 
 export interface LevelRecord {

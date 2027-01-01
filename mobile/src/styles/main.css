@@ -226,8 +226,14 @@ body {
 
 .menu-secondary-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+
+.menu-secondary-row .btn {
+  padding: 12px 8px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
 }
 
 .menu-hint {
@@ -1072,6 +1078,11 @@ body {
   animation: fadeIn 0.16s ease-out;
 }
 
+#modal-skins,
+#modal-settings {
+  z-index: 35;
+}
+
 .modal-card {
   width: 100%;
   max-width: 390px;
@@ -1284,6 +1295,130 @@ body {
 
 .battle-die-display.is-crit .b3d-f6 {
   box-shadow: 0 0 18px rgba(242, 169, 34, 0.85), inset 0 0 10px rgba(242, 169, 34, 0.35);
+}
+
+.battle-die-display.skin-plush .b3d-face {
+  border-radius: 20px;
+  box-shadow: inset 0 0 12px rgba(176, 108, 76, 0.24);
+}
+
+.battle-die-display.skin-glass .b3d-face {
+  box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.65), 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+/* ==================== DICE SKIN SELECTOR MODAL ==================== */
+
+.skin-hint {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.skin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skin-card {
+  width: 100%;
+  text-align: left;
+  border: 2px solid var(--border-warm);
+  background: var(--surface-warm);
+  border-radius: 18px;
+  padding: 12px 14px;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.skin-card:active {
+  transform: scale(0.985);
+}
+
+.skin-card.selected {
+  border-color: var(--skin-accent, var(--accent-coral));
+  background: #fffdf7;
+  box-shadow: 0 6px 18px rgba(24, 38, 56, 0.12);
+}
+
+.skin-preview-wrap {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.skin-preview-main {
+  width: 52px;
+  height: 52px;
+  filter: drop-shadow(0 4px 8px rgba(20, 34, 52, 0.16));
+}
+
+.skin-preview-mini {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 2px 4px rgba(20, 34, 52, 0.22));
+}
+
+.skin-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.skin-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.skin-title-row h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink-primary);
+}
+
+.skin-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(28, 40, 54, 0.08);
+  color: var(--ink-secondary);
+}
+
+.skin-card.selected .skin-tag {
+  background: var(--skin-accent, var(--accent-coral));
+  color: #fffdf8;
+}
+
+.skin-info p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-secondary);
+}
+
+.skin-status {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.skin-card.selected .skin-status {
+  color: var(--skin-accent, var(--accent-coral));
 }
 
 .battle-log {

@@ -67,7 +67,7 @@
 
       <!-- TITLE MENU OVERLAY -->
       <section id="screen-menu" class="overlay-screen screen-menu">
-        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.3.1</span>
+        <span id="app-version-badge" class="version-badge" aria-label="遊戲版本">v3.4.0</span>
         <div class="menu-header">
           <div class="emblem-die" id="menu-emblem-die" aria-hidden="true"></div>
           <h1 class="game-title">Go! Dice!</h1>
@@ -78,6 +78,7 @@
           <button id="btn-play" class="btn btn-primary btn-lg">開始冒險</button>
           <div class="menu-secondary-row">
             <button id="btn-levels" class="btn btn-ivory">選擇關卡</button>
+            <button id="btn-skins" class="btn btn-ivory">骰子造型</button>
             <button id="btn-settings" class="btn btn-ivory">遊戲設定</button>
           </div>
           <p class="menu-hint">滑動翻滾骰子 · 頂面點數即為先手攻擊傷害</p>
@@ -252,6 +253,18 @@
         </div>
       </section>
 
+      <!-- DICE SKIN SELECT MODAL -->
+      <section id="modal-skins" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="骰子造型">
+        <div class="modal-card sheet-card">
+          <div class="sheet-header">
+            <h2>骰子造型</h2>
+            <button id="btn-close-skins" class="close-btn" aria-label="關閉">✕</button>
+          </div>
+          <p class="skin-hint">選擇後立即套用於 3D 棋盤與戰鬥骰子</p>
+          <div id="skin-list" class="skin-list"></div>
+        </div>
+      </section>
+
       <!-- SETTINGS MODAL -->
       <section id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="遊戲設定">
         <div class="modal-card sheet-card">
@@ -276,7 +289,7 @@
               <span>iOS 觸覺震動回饋</span>
               <input id="opt-haptics" type="checkbox" checked />
             </label>
-            <p id="settings-version" class="settings-version">Go! Dice! v3.3.1</p>
+            <p id="settings-version" class="settings-version">Go! Dice! v3.4.0</p>
           </div>
         </div>
       </section>
@@ -322,6 +335,7 @@
           <div class="modal-stack">
             <button id="btn-resume" class="btn btn-primary">繼續遊戲</button>
             <button id="btn-restart" class="btn btn-ivory">重新挑戰本關</button>
+            <button id="btn-pause-skins" class="btn btn-ivory">更換骰子造型</button>
             <button id="btn-pause-settings" class="btn btn-ivory">音效與操作設定</button>
             <button id="btn-pause-menu" class="btn btn-ghost">返回主選單</button>
           </div>

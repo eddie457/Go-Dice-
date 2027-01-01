@@ -1,5 +1,6 @@
 import { audio } from '../services/audio';
 import { haptics } from '../services/haptics';
+import type { DiceSkinId } from '../types';
 import { renderDiceSvg } from './diceSvg';
 
 /**
@@ -32,20 +33,22 @@ export class BattleDice3D {
   private curRx = -12;
   private curRy = 18;
   private activePromiseResolve: (() => void) | null = null;
+  private skin: DiceSkinId = 'classic';
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, initialSkin: DiceSkinId = 'classic') {
     this.host = host;
+    this.skin = initialSkin;
     this.host.innerHTML = `
       <div class="b3d-scene">
         <div class="b3d-shadow"></div>
         <div class="b3d-mover">
           <div class="b3d-cube">
-            <div class="b3d-face b3d-f1">${renderDiceSvg(1)}</div>
-            <div class="b3d-face b3d-f6">${renderDiceSvg(6, true)}</div>
-            <div class="b3d-face b3d-f3">${renderDiceSvg(3)}</div>
-            <div class="b3d-face b3d-f4">${renderDiceSvg(4)}</div>
-            <div class="b3d-face b3d-f2">${renderDiceSvg(2)}</div>
-            <div class="b3d-face b3d-f5">${renderDiceSvg(5)}</div>
+            <div class="b3d-face b3d-f1"></div>
+            <div class="b3d-face b3d-f6"></div>
+            <div class="b3d-face b3d-f3"></div>
+            <div class="b3d-face b3d-f4"></div>
+            <div class="b3d-face b3d-f2"></div>
+            <div class="b3d-face b3d-f5"></div>
           </div>
         </div>
       </div>
@@ -53,7 +56,27 @@ export class BattleDice3D {
     this.mover = this.host.querySelector('.b3d-mover') as HTMLDivElement;
     this.cube = this.host.querySelector('.b3d-cube') as HTMLDivElement;
     this.shadow = this.host.querySelector('.b3d-shadow') as HTMLDivElement;
+    this.setSkin(initialSkin);
     this.setFaceInstant(6, false);
+  }
+
+  /** Re-renders all 6 cube faces with the selected dice skin */
+  setSkin(skin: DiceSkinId): void {
+    this.skin = skin;
+    this.host.classList.remove('skin-classic', 'skin-plush', 'skin-glass');
+    this.host.classList.add(`skin-${skin}`);
+    const map: Array<[string, number, boolean]> = [
+      ['.b3d-f1', 1, false],
+      ['.b3d-f6', 6, true],
+      ['.b3d-f3', 3, false],
+      ['.b3d-f4', 4, false],
+      ['.b3d-f2', 2, false],
+      ['.b3d-f5', 5, false],
+    ];
+    for (const [sel, val, hi] of map) {
+      const el = this.cube.querySelector(sel);
+      if (el) el.innerHTML = renderDiceSvg(val, hi, this.skin);
+    }
   }
 
   /** Immediately show a settled face (e.g. ambush opening dice when entering battle) */

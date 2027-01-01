@@ -3,6 +3,7 @@ import type {
   ActiveBattle,
   BossVariant,
   DiceFaceState,
+  DiceSkinId,
   GameSettings,
   HudSnapshot,
   Inventory,
@@ -17,7 +18,7 @@ import { haptics } from '../services/haptics';
 import { loadSaveData, persistSaveData } from '../services/storage';
 import { createInitialDiceFaces, rollDiceFaces } from './diceMath';
 import { LEVELS } from './levels';
-import { createDiceMaterials } from './textures';
+import { createDiceMaterials, createDiceSkinAccessories } from './textures';
 import {
   buildLevelWorld,
   THEME_PALETTES,
@@ -131,6 +132,10 @@ export class GameEngine {
   private diceGroup: THREE.Group;
   private diceMesh: THREE.Mesh;
   private diceMaterials: THREE.MeshStandardMaterial[];
+  private diceSkin: DiceSkinId = 'classic';
+  private plushAccessoryGroup: THREE.Group;
+  private glassAccessoryGroup: THREE.Group;
+  private glassCore: THREE.Mesh;
   private diceShadow: THREE.Mesh;
   private warpBeamGroup: THREE.Group;
   private warpOuterMat: THREE.MeshBasicMaterial;
@@ -260,13 +265,21 @@ export class GameEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Hero Dice Mesh
+    // Hero Dice Mesh + 3D Skin Accessories
     this.diceGroup = new THREE.Group();
     const diceGeo = new THREE.BoxGeometry(DICE_SIZE, DICE_SIZE, DICE_SIZE);
-    this.diceMaterials = createDiceMaterials();
+    this.diceMaterials = createDiceMaterials(this.diceSkin);
     this.diceMesh = new THREE.Mesh(diceGeo, this.diceMaterials);
     this.diceMesh.castShadow = true;
     this.diceMesh.receiveShadow = true;
+    this.diceMesh.renderOrder = 2;
+    const accessories = createDiceSkinAccessories(DICE_SIZE);
+    this.plushAccessoryGroup = accessories.plushGroup;
+    this.glassAccessoryGroup = accessories.glassGroup;
+    this.glassCore = accessories.glassCore;
+    this.glassCore.renderOrder = 1;
+    this.diceMesh.add(this.plushAccessoryGroup);
+    this.diceMesh.add(this.glassAccessoryGroup);
     this.diceGroup.add(this.diceMesh);
 
     // Crisp contact shadow beneath die
@@ -345,6 +358,33 @@ export class GameEngine {
     haptics.enabled = settings.haptics;
     audio.setVolumes(settings.bgmVolume, settings.sfxVolume);
     this.setCameraPreset(settings.cameraPreset);
+    this.setDiceSkin(settings.diceSkin ?? 'classic', false);
+  }
+
+  setDiceSkin(skin: DiceSkinId, withFx = true): void {
+    const prev = this.diceSkin;
+    this.diceSkin = skin;
+    if (prev !== skin) {
+      const oldMats = this.diceMaterials;
+      this.diceMaterials = createDiceMaterials(skin);
+      this.diceMesh.material = this.diceMaterials;
+      for (const m of oldMats) {
+        m.map?.dispose();
+        m.bumpMap?.dispose();
+        m.dispose();
+      }
+    }
+    this.plushAccessoryGroup.visible = skin === 'plush';
+    this.glassAccessoryGroup.visible = skin === 'glass';
+
+    if (withFx) {
+      const burstColor =
+        skin === 'plush' ? 0xffb3c1 : skin === 'glass' ? 0x7ce8ff : 0xffd359;
+      this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 0.6, 0)), burstColor, 18);
+      this.squashTimer = 0.14;
+      audio.playLucky6Arm();
+      void haptics.medium();
+    }
   }
 
   setCameraPreset(preset: 'iso' | 'top'): void {
@@ -2081,19 +2121,32 @@ export class GameEngine {
         m.emissive.copy(this.hurtFlashColor);
         m.emissiveIntensity = pulse;
       }
+    } else if (this.diceSkin === 'glass') {
+      for (const m of this.diceMaterials) {
+        m.emissive.setHex(0x38bdf8);
+        m.emissiveIntensity = 0.14;
+      }
     } else {
       for (const m of this.diceMaterials) {
         m.emissiveIntensity = 0;
       }
     }
 
-    // Subtle squash-and-stretch on landing
-    if (this.squashTimer > 0) {
-      this.squashTimer = Math.max(0, this.squashTimer - dt);
-      const s = Math.sin((this.squashTimer / 0.14) * Math.PI);
-      this.diceMesh.scale.set(1 + s * 0.08, 1 - s * 0.11, 1 + s * 0.08);
-    } else {
-      this.diceMesh.scale.set(1, 1, 1);
+    // Gently spin inner glowing crystal core inside the Glass Dice skin
+    if (this.glassAccessoryGroup.visible) {
+      this.glassCore.rotation.y += dt * 1.4;
+      this.glassCore.rotation.x += dt * 0.75;
+    }
+
+    // Subtle squash-and-stretch on landing (skipped during warp stretch)
+    if (!this.warpAnim) {
+      if (this.squashTimer > 0) {
+        this.squashTimer = Math.max(0, this.squashTimer - dt);
+        const s = Math.sin((this.squashTimer / 0.14) * Math.PI);
+        this.diceMesh.scale.set(1 + s * 0.08, 1 - s * 0.11, 1 + s * 0.08);
+      } else {
+        this.diceMesh.scale.set(1, 1, 1);
+      }
     }
 
     // Sync contact shadow

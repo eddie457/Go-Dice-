@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showDpad: true,
   haptics: true,
   cameraPreset: 'iso',
+  diceSkin: 'classic',
 };
 
 function createDefaultRecords(): Record<number, LevelRecord> {

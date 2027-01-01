@@ -77,9 +77,9 @@ export const LEVELS: LevelDef[] = [
       { id: 'w1-1-ferry', from: [0, 0, -3], to: [0, 0, -6], period: 6.4, pauseAtEnds: 1.4, kind: 'ferry' },
     ],
     monsters: [
-      { id: 'w1-1-m1', name: '森綠史萊姆', x: -6, y: 0, z: 0, hp: 10, damage: 1, kind: 'slime' },
-      { id: 'w1-1-m2', name: '珊瑚巨蟹', x: 6, y: 0, z: 0, hp: 11, damage: 1, kind: 'crab' },
-      { id: 'w1-1-m3', name: '青苔圖騰', x: 0, y: 0, z: -8, hp: 12, damage: 1, kind: 'totem' },
+      { id: 'w1-1-m1', name: '森綠史萊姆', x: -6, y: 0, z: 0, hp: 10, damage: 2, kind: 'slime' },
+      { id: 'w1-1-m2', name: '珊瑚巨蟹', x: 6, y: 0, z: 0, hp: 11, damage: 2, kind: 'crab' },
+      { id: 'w1-1-m3', name: '青苔圖騰', x: 0, y: 0, z: -8, hp: 12, damage: 2, kind: 'totem' },
     ],
     chests: [
       { id: 'w1-1-c1', x: -7, y: 0, z: -1, item: 'heal', requirement: { op: '>=', value: 4 } },
@@ -123,10 +123,10 @@ export const LEVELS: LevelDef[] = [
       { id: 'w1-2-fw', from: [-2, 0, 0], to: [-5, 0, 0], period: 6.2, pauseAtEnds: 1.3, kind: 'ferry' },
     ],
     monsters: [
-      { id: 'w1-2-m1', name: '潮汐史萊姆', x: 0, y: 0, z: 7, hp: 12, damage: 2, kind: 'slime' },
-      { id: 'w1-2-m2', name: '珊瑚巨蟹', x: 0, y: 0, z: -7, hp: 13, damage: 2, kind: 'crab' },
-      { id: 'w1-2-m3', name: '沙海圖騰', x: 7, y: 0, z: 0, hp: 14, damage: 2, kind: 'totem' },
-      { id: 'w1-2-m4', name: '礁岩魔像', x: -7, y: 0, z: 0, hp: 14, damage: 2, kind: 'golem' },
+      { id: 'w1-2-m1', name: '潮汐史萊姆', x: 0, y: 0, z: 7, hp: 12, damage: 3, kind: 'slime' },
+      { id: 'w1-2-m2', name: '珊瑚巨蟹', x: 0, y: 0, z: -7, hp: 13, damage: 3, kind: 'crab' },
+      { id: 'w1-2-m3', name: '沙海圖騰', x: 7, y: 0, z: 0, hp: 14, damage: 3, kind: 'totem' },
+      { id: 'w1-2-m4', name: '礁岩魔像', x: -7, y: 0, z: 0, hp: 14, damage: 3, kind: 'golem' },
     ],
     chests: [
       { id: 'w1-2-c1', x: -1, y: 0, z: -8, item: 'lucky6', requirement: { op: '==', value: 6 } },
@@ -177,8 +177,8 @@ export const LEVELS: LevelDef[] = [
       },
     ],
     monsters: [
-      { id: 'w1-3-m1', name: '巨鉗礁蟹', x: -5, y: 0, z: 4, hp: 14, damage: 2, kind: 'crab' },
-      { id: 'w1-3-m2', name: '島嶼圖騰', x: 5, y: 0, z: 4, hp: 15, damage: 3, kind: 'totem' },
+      { id: 'w1-3-m1', name: '巨鉗礁蟹', x: -5, y: 0, z: 4, hp: 14, damage: 3, kind: 'crab' },
+      { id: 'w1-3-m2', name: '島嶼圖騰', x: 5, y: 0, z: 4, hp: 15, damage: 4, kind: 'totem' },
       {
         id: 'w1-3-boss',
         name: '海島巨岩王',
@@ -188,7 +188,7 @@ export const LEVELS: LevelDef[] = [
         z: -4,
         footprint: 2,
         hp: 24,
-        damage: 3,
+        damage: 5,
         kind: 'boss',
         bossVariant: 'golem',
         sealedUntilGuardiansCleared: true,
@@ -233,9 +233,9 @@ export const LEVELS: LevelDef[] = [
       { id: 'w2-1-ferry', from: [-3, 2, -1], to: [-5, 2, -1], period: 5.8, pauseAtEnds: 1.4, kind: 'ferry' },
     ],
     monsters: [
-      { id: 'w2-1-m1', name: '雲端星靈', x: -1, y: 0, z: 3, hp: 14, damage: 3, kind: 'wisp' },
-      { id: 'w2-1-m2', name: '風翼哨兵', x: 1, y: 2, z: -1, hp: 16, damage: 3, kind: 'sentinel' },
-      { id: 'w2-1-m3', name: '星輝魔像', x: -7, y: 2, z: -1, hp: 16, damage: 3, kind: 'golem' },
+      { id: 'w2-1-m1', name: '雲端星靈', x: -1, y: 0, z: 3, hp: 14, damage: 4, kind: 'wisp' },
+      { id: 'w2-1-m2', name: '風翼哨兵', x: 1, y: 2, z: -1, hp: 16, damage: 4, kind: 'sentinel' },
+      { id: 'w2-1-m3', name: '星輝魔像', x: -7, y: 2, z: -1, hp: 16, damage: 4, kind: 'golem' },
     ],
     chests: [
       { id: 'w2-1-c1', x: 2, y: 0, z: 4, item: 'heal', requirement: { op: '>=', value: 4 } },
@@ -274,9 +274,9 @@ export const LEVELS: LevelDef[] = [
       { id: 'w2-2-elev', from: [0, 0, -2], to: [0, 3, -2], period: 6.4, pauseAtEnds: 1.5, kind: 'elevator' },
     ],
     monsters: [
-      { id: 'w2-2-m1', name: '太陽哨兵', x: 5, y: 0, z: 0, hp: 16, damage: 3, kind: 'sentinel' },
-      { id: 'w2-2-m2', name: '雷雲星靈', x: -5, y: 0, z: 0, hp: 16, damage: 4, kind: 'wisp' },
-      { id: 'w2-2-m3', name: '天界禁衛', x: 0, y: 3, z: -4, hp: 18, damage: 4, kind: 'knight' },
+      { id: 'w2-2-m1', name: '太陽哨兵', x: 5, y: 0, z: 0, hp: 16, damage: 4, kind: 'sentinel' },
+      { id: 'w2-2-m2', name: '雷雲星靈', x: -5, y: 0, z: 0, hp: 16, damage: 5, kind: 'wisp' },
+      { id: 'w2-2-m3', name: '天界禁衛', x: 0, y: 3, z: -4, hp: 18, damage: 5, kind: 'knight' },
     ],
     chests: [
       { id: 'w2-2-c1', x: 6, y: 0, z: -1, item: 'lucky6', requirement: { op: '==', value: 6 } },
@@ -327,9 +327,9 @@ export const LEVELS: LevelDef[] = [
       },
     ],
     monsters: [
-      { id: 'w2-3-m1', name: '光羽星靈', x: 0, y: 0, z: 3, hp: 17, damage: 4, kind: 'wisp' },
-      { id: 'w2-3-m2', name: '銀翼哨兵', x: -5, y: 0, z: 4, hp: 18, damage: 4, kind: 'sentinel' },
-      { id: 'w2-3-m3', name: '白雲巨像', x: 5, y: 0, z: 4, hp: 19, damage: 4, kind: 'golem' },
+      { id: 'w2-3-m1', name: '光羽星靈', x: 0, y: 0, z: 3, hp: 17, damage: 5, kind: 'wisp' },
+      { id: 'w2-3-m2', name: '銀翼哨兵', x: -5, y: 0, z: 4, hp: 18, damage: 5, kind: 'sentinel' },
+      { id: 'w2-3-m3', name: '白雲巨像', x: 5, y: 0, z: 4, hp: 19, damage: 6, kind: 'golem' },
       {
         id: 'w2-3-boss',
         name: '天翼銀騎士長',
@@ -339,7 +339,7 @@ export const LEVELS: LevelDef[] = [
         z: -3,
         footprint: 2,
         hp: 28,
-        damage: 5,
+        damage: 7,
         kind: 'boss',
         bossVariant: 'seraph',
         sealedUntilGuardiansCleared: true,
@@ -386,9 +386,9 @@ export const LEVELS: LevelDef[] = [
     ],
     platforms: [],
     monsters: [
-      { id: 'w3-1-m1', name: '熔岩小惡魔', x: 0, y: 0, z: -1, hp: 18, damage: 4, kind: 'imp' },
-      { id: 'w3-1-m2', name: '黑曜石像鬼', x: -5, y: 0, z: -1, hp: 19, damage: 5, kind: 'gargoyle' },
-      { id: 'w3-1-m3', name: '黑鐵騎士', x: 5, y: 0, z: -1, hp: 20, damage: 5, kind: 'knight' },
+      { id: 'w3-1-m1', name: '熔岩小惡魔', x: 0, y: 0, z: -1, hp: 18, damage: 6, kind: 'imp' },
+      { id: 'w3-1-m2', name: '黑曜石像鬼', x: -5, y: 0, z: -1, hp: 19, damage: 6, kind: 'gargoyle' },
+      { id: 'w3-1-m3', name: '黑鐵騎士', x: 5, y: 0, z: -1, hp: 20, damage: 7, kind: 'knight' },
     ],
     chests: [
       { id: 'w3-1-c1', x: -6, y: 0, z: 0, item: 'heal', requirement: { op: '>=', value: 5 } },
@@ -430,9 +430,9 @@ export const LEVELS: LevelDef[] = [
       { id: 'w3-2-elev', from: [0, 0, -2], to: [0, 2, -2], period: 6.2, pauseAtEnds: 1.4, kind: 'elevator' },
     ],
     monsters: [
-      { id: 'w3-2-m1', name: '烈焰小惡魔', x: 0, y: 0, z: 0, hp: 20, damage: 5, kind: 'imp' },
-      { id: 'w3-2-m2', name: '暗影騎士', x: 7, y: 0, z: 0, hp: 21, damage: 5, kind: 'knight' },
-      { id: 'w3-2-m3', name: '深淵石像鬼', x: 0, y: 2, z: -4, hp: 22, damage: 6, kind: 'gargoyle' },
+      { id: 'w3-2-m1', name: '烈焰小惡魔', x: 0, y: 0, z: 0, hp: 20, damage: 7, kind: 'imp' },
+      { id: 'w3-2-m2', name: '暗影騎士', x: 7, y: 0, z: 0, hp: 21, damage: 7, kind: 'knight' },
+      { id: 'w3-2-m3', name: '深淵石像鬼', x: 0, y: 2, z: -4, hp: 22, damage: 8, kind: 'gargoyle' },
     ],
     chests: [
       { id: 'w3-2-c1', x: 8, y: 0, z: -1, item: 'shield', requirement: { op: '==', value: 6 } },
@@ -483,9 +483,9 @@ export const LEVELS: LevelDef[] = [
       },
     ],
     monsters: [
-      { id: 'w3-3-m1', name: '獄火小惡魔', x: 0, y: 0, z: 3, hp: 20, damage: 6, kind: 'imp' },
-      { id: 'w3-3-m2', name: '暗黑龍騎', x: -5, y: 0, z: 4, hp: 22, damage: 6, kind: 'knight' },
-      { id: 'w3-3-m3', name: '熔岩石像鬼', x: 5, y: 0, z: 4, hp: 22, damage: 6, kind: 'gargoyle' },
+      { id: 'w3-3-m1', name: '獄火小惡魔', x: 0, y: 0, z: 3, hp: 20, damage: 8, kind: 'imp' },
+      { id: 'w3-3-m2', name: '暗黑龍騎', x: -5, y: 0, z: 4, hp: 22, damage: 8, kind: 'knight' },
+      { id: 'w3-3-m3', name: '熔岩石像鬼', x: 5, y: 0, z: 4, hp: 22, damage: 8, kind: 'gargoyle' },
       {
         id: 'w3-3-boss',
         name: '紅龍骰王',
@@ -495,7 +495,7 @@ export const LEVELS: LevelDef[] = [
         z: -3,
         footprint: 2,
         hp: 34,
-        damage: 7,
+        damage: 10,
         kind: 'boss',
         bossVariant: 'dragon',
         sealedUntilGuardiansCleared: true,

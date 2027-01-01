@@ -11,10 +11,42 @@ import {
 import { LEVELS, WORLDS } from './game/levels';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/storage';
-import type { GameSettings, HudSnapshot, ItemType } from './types';
+import type { DiceSkinId, GameSettings, HudSnapshot, ItemType } from './types';
 import { BattleDice3D } from './ui/battleDice3d';
 import { renderDiceSvg } from './ui/diceSvg';
 import { attachInputControls } from './ui/touchControls';
+
+interface DiceSkinMeta {
+  id: DiceSkinId;
+  name: string;
+  tag: string;
+  desc: string;
+  accent: string;
+}
+
+const DICE_SKINS: DiceSkinMeta[] = [
+  {
+    id: 'classic',
+    name: '經典象牙骰',
+    tag: '經典',
+    desc: '溫潤象牙質感、紅黑立體凹點，百搭耐看',
+    accent: '#d94238',
+  },
+  {
+    id: 'plush',
+    name: '軟萌絨毛骰',
+    tag: '絨毛',
+    desc: '奶茶奶油毛絨布面、手工縫線與立體蓬鬆毛球邊角',
+    accent: '#d6785c',
+  },
+  {
+    id: 'glass',
+    name: '晶透玻璃骰',
+    tag: '玻璃',
+    desc: '冰藍清透水晶材質、稜線高光與內嵌發光水晶核心',
+    accent: '#2394db',
+  },
+];
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -63,6 +95,7 @@ const previewEls = {
 // Modals
 const modalBattle = $<HTMLElement>('modal-battle');
 const modalLevels = $<HTMLElement>('modal-levels');
+const modalSkins = $<HTMLElement>('modal-skins');
 const modalSettings = $<HTMLElement>('modal-settings');
 const modalBackpack = $<HTMLElement>('modal-backpack');
 const modalPause = $<HTMLElement>('modal-pause');
@@ -129,11 +162,11 @@ const tutorialDesc = $<HTMLParagraphElement>('tutorial-desc');
 const btnSkipTutorial = $<HTMLButtonElement>('btn-skip-tutorial');
 
 // Render static title emblem & version
-menuEmblemDie.innerHTML = renderDiceSvg(6, true);
+menuEmblemDie.innerHTML = renderDiceSvg(6, true, settings.diceSkin);
 appVersionBadge.textContent = `v${__APP_VERSION__}`;
 settingsVersion.textContent = `Go! Dice! v${__APP_VERSION__}`;
 
-const battleDice3d = new BattleDice3D(battleDieDisplay);
+const battleDice3d = new BattleDice3D(battleDieDisplay, settings.diceSkin);
 const hitVignette = $<HTMLDivElement>('hit-vignette');
 const damageCallout = $<HTMLDivElement>('damage-callout');
 let calloutTimer: number | null = null;
@@ -313,6 +346,53 @@ function renderLevelSelect(): void {
   }
 }
 
+function applyDiceSkinChoice(skin: DiceSkinId): void {
+  settings.diceSkin = skin;
+  saveSettings(settings);
+  engine.setDiceSkin(skin, true);
+  battleDice3d.setSkin(skin);
+  menuEmblemDie.innerHTML = renderDiceSvg(6, true, skin);
+  if (latestHud) {
+    heroDieSvg.innerHTML = renderDiceSvg(latestHud.faces.top, latestHud.faces.top === 6, skin);
+  }
+  renderSkinSelect();
+}
+
+function renderSkinSelect(): void {
+  const list = $<HTMLDivElement>('skin-list');
+  list.innerHTML = '';
+  for (const skin of DICE_SKINS) {
+    const selected = settings.diceSkin === skin.id;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = `skin-pick-${skin.id}`;
+    btn.className = `skin-card${selected ? ' selected' : ''}`;
+    btn.style.setProperty('--skin-accent', skin.accent);
+    btn.innerHTML = `
+      <div class="skin-preview-wrap">
+        <div class="skin-preview-main">${renderDiceSvg(6, false, skin.id)}</div>
+        <div class="skin-preview-mini">${renderDiceSvg(1, false, skin.id)}</div>
+      </div>
+      <div class="skin-info">
+        <div class="skin-title-row">
+          <h3>${skin.name}</h3>
+          <span class="skin-tag">${skin.tag}</span>
+        </div>
+        <p>${skin.desc}</p>
+      </div>
+      <span class="skin-status">${selected ? '使用中 ✓' : '套用'}</span>
+    `;
+    btn.addEventListener('click', () => {
+      if (settings.diceSkin === skin.id) {
+        audio.playClick();
+        return;
+      }
+      applyDiceSkinChoice(skin.id);
+    });
+    list.appendChild(btn);
+  }
+}
+
 function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
   // Toast
   if (hud.toast) {
@@ -378,7 +458,7 @@ function renderHud(hud: HudSnapshot, prevBattleId: string | null): void {
 
   // Hero Top-Face Badge
   const isSix = hud.faces.top === 6;
-  heroDieSvg.innerHTML = renderDiceSvg(hud.faces.top, isSix);
+  heroDieSvg.innerHTML = renderDiceSvg(hud.faces.top, isSix, settings.diceSkin);
   heroDieCard.classList.toggle('crit-ready', isSix);
   heroDieStatus.textContent = isSix ? '先手暴擊 +9!' : `先手 +${hud.faces.top}`;
   updateDpadPreviews(hud.rollPreviews);
@@ -507,6 +587,17 @@ $('btn-close-levels').addEventListener('click', () => {
   modalLevels.classList.add('hidden');
 });
 
+$('btn-skins').addEventListener('click', () => {
+  audio.playClick();
+  renderSkinSelect();
+  modalSkins.classList.remove('hidden');
+});
+
+$('btn-close-skins').addEventListener('click', () => {
+  audio.playClick();
+  modalSkins.classList.add('hidden');
+});
+
 $('btn-settings').addEventListener('click', () => {
   audio.playClick();
   modalSettings.classList.remove('hidden');
@@ -548,6 +639,11 @@ $('btn-camera').addEventListener('click', () => {
 $('btn-pause').addEventListener('click', () => engine.pauseGame());
 $('btn-resume').addEventListener('click', () => engine.resumeGame());
 $('btn-restart').addEventListener('click', () => engine.restartLevel());
+$('btn-pause-skins').addEventListener('click', () => {
+  audio.playClick();
+  renderSkinSelect();
+  modalSkins.classList.remove('hidden');
+});
 $('btn-pause-settings').addEventListener('click', () => {
   audio.playClick();
   modalSettings.classList.remove('hidden');
