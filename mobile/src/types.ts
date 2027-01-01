@@ -132,7 +132,7 @@ export interface Inventory {
   shield: number;
 }
 
-export type DiceSkinId = 'classic' | 'plush' | 'glass';
+export type DiceSkinId = 'classic' | 'glass';
 
 export type ScreenOrientationMode = 'auto' | 'portrait' | 'landscape';
 

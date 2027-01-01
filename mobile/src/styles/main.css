@@ -1250,20 +1250,6 @@ body {
   image-rendering: crisp-edges;
 }
 
-.pixel-arena-tag {
-  position: absolute;
-  top: 4px;
-  left: 7px;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: rgba(255, 253, 245, 0.88);
-  background: rgba(16, 22, 34, 0.56);
-  padding: 1px 6px;
-  border-radius: 6px;
-  pointer-events: none;
-}
-
 .battle-stage {
   background: radial-gradient(circle at 50% 72%, #faf4e6 0%, var(--surface-warm) 78%);
   border-radius: 16px;
@@ -1355,11 +1341,6 @@ body {
 
 .battle-die-display.is-crit .b3d-f6 {
   box-shadow: 0 0 18px rgba(242, 169, 34, 0.85), inset 0 0 10px rgba(242, 169, 34, 0.35);
-}
-
-.battle-die-display.skin-plush .b3d-face {
-  border-radius: 18px;
-  box-shadow: 0 0 10px rgba(244, 96, 149, 0.34), inset 0 0 10px rgba(244, 143, 177, 0.28);
 }
 
 .battle-die-display.skin-glass .b3d-face {

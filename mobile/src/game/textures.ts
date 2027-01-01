@@ -1,349 +1,326 @@
 import * as THREE from 'three';
 import type { DiceSkinId } from '../types';
 
+// Pip positions tucked comfortably inside the flat central face of RoundedBoxGeometry
 const PIP_LAYOUTS: Record<number, Array<[number, number]>> = {
   1: [[0.5, 0.5]],
   2: [
-    [0.27, 0.27],
-    [0.73, 0.73],
+    [0.29, 0.29],
+    [0.71, 0.71],
   ],
   3: [
-    [0.26, 0.26],
+    [0.28, 0.28],
     [0.5, 0.5],
-    [0.74, 0.74],
+    [0.72, 0.72],
   ],
   4: [
-    [0.27, 0.27],
-    [0.73, 0.27],
-    [0.27, 0.73],
-    [0.73, 0.73],
+    [0.29, 0.29],
+    [0.71, 0.29],
+    [0.29, 0.71],
+    [0.71, 0.71],
   ],
   5: [
-    [0.26, 0.26],
-    [0.74, 0.26],
+    [0.28, 0.28],
+    [0.72, 0.28],
     [0.5, 0.5],
-    [0.26, 0.74],
-    [0.74, 0.74],
+    [0.28, 0.72],
+    [0.72, 0.72],
   ],
   6: [
-    [0.27, 0.24],
-    [0.73, 0.24],
-    [0.27, 0.5],
-    [0.73, 0.5],
-    [0.27, 0.76],
-    [0.73, 0.76],
+    [0.29, 0.26],
+    [0.71, 0.26],
+    [0.29, 0.5],
+    [0.71, 0.5],
+    [0.29, 0.74],
+    [0.71, 0.74],
   ],
 };
 
+/**
+ * Generates an analytical tangent-space normalMap and roughnessMap where every pip
+ * is sculpted as a true spherical concave indentation with a micro-chamfered rim lip.
+ */
+function buildRecessedMaps(
+  size: number,
+  pips: Array<[number, number]>,
+  pipRadius: number,
+  baseRoughness: number,
+  pipRoughness: number,
+  cavityDepth = 0.88
+): {
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const data = new Uint8Array(size * size * 4);
+  const pipCenters = pips.map(([nx, ny]) => [nx * size, ny * size] as const);
+  const outerLip = pipRadius * 1.18;
+  const invR = 1 / pipRadius;
+
+  // Frame groove parameters (subtle recessed bevel border around the face)
+  const pad = size * 0.085;
+  const innerHalf = size * 0.5 - pad;
+
+  for (let y = 0; y < size; y++) {
+    // Flip Y for DataTexture (row 0 = bottom in GL UV space, while canvas row 0 = top)
+    const canvasY = size - 1 - y;
+    for (let x = 0; x < size; x++) {
+      let nx = 0;
+      let ny = 0;
+
+      // Subtle cushioned perimeter bevel near outer edge of face
+      const fx = Math.abs(x - size * 0.5) - innerHalf;
+      const fy = Math.abs(canvasY - size * 0.5) - innerHalf;
+      if (fx > 0 && fx < pad * 0.65) {
+        const t = fx / (pad * 0.65);
+        const s = Math.sin(t * Math.PI) * 0.14;
+        nx += x < size * 0.5 ? -s : s;
+      }
+      if (fy > 0 && fy < pad * 0.65) {
+        const t = fy / (pad * 0.65);
+        const s = Math.sin(t * Math.PI) * 0.14;
+        // Canvas top (canvasY < mid) tilts +V (+ny), bottom tilts -V (-ny)
+        ny += canvasY < size * 0.5 ? s : -s;
+      }
+
+      // Concave hemispherical dimple per pip
+      for (let i = 0; i < pipCenters.length; i++) {
+        const cx = pipCenters[i][0];
+        const cy = pipCenters[i][1];
+        const dxPx = x - cx;
+        const dyPx = canvasY - cy;
+        const distSq = dxPx * dxPx + dyPx * dyPx;
+        if (distSq >= outerLip * outerLip) continue;
+
+        const dist = Math.sqrt(distSq);
+        if (dist < pipRadius) {
+          // Inside spherical bowl: h(u) = -depth * (1 - u^2)^1.1
+          // Normal points INWARD toward center -> left wall (+nx), right wall (-nx),
+          // bottom wall in canvas (dyPx > 0) points UP in UV (+ny) to catch overhead light!
+          const u = dist * invR; // 0..1
+          const slope = cavityDepth * u * Math.pow(Math.max(0.06, 1 - u * u * 0.82), -0.35);
+          if (dist > 0.001) {
+            const ux = dxPx / dist;
+            const uy = dyPx / dist;
+            nx = -ux * slope;
+            ny = uy * slope;
+          }
+        } else {
+          // Smooth chamfered rim lip rolling into the cavity (1.0 .. 1.18)
+          const lipT = (dist - pipRadius) / (outerLip - pipRadius); // 0..1
+          const lipSlope = cavityDepth * 0.36 * (1 - lipT) * (1 - lipT);
+          const ux = dxPx / dist;
+          const uy = dyPx / dist;
+          nx = -ux * lipSlope;
+          ny = uy * lipSlope;
+        }
+        break;
+      }
+
+      // Clamp and normalize tangent-space normal
+      const len2 = nx * nx + ny * ny;
+      let nz = 1;
+      if (len2 > 0.88) {
+        const scale = Math.sqrt(0.88 / len2);
+        nx *= scale;
+        ny *= scale;
+        nz = Math.sqrt(0.12);
+      } else {
+        nz = Math.sqrt(1 - len2);
+      }
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const normalMap = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  normalMap.colorSpace = THREE.NoColorSpace;
+  normalMap.anisotropy = 4;
+  normalMap.needsUpdate = true;
+
+  // Matching roughnessMap: smooth satin face, glossy enamel concave bowls
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const rctx = rCanvas.getContext('2d')!;
+  const baseVal = Math.round(baseRoughness * 255);
+  const pipVal = Math.round(pipRoughness * 255);
+  rctx.fillStyle = `rgb(${baseVal},${baseVal},${baseVal})`;
+  rctx.fillRect(0, 0, size, size);
+
+  for (const [cx, cy] of pipCenters) {
+    const g = rctx.createRadialGradient(cx, cy, pipRadius * 0.1, cx, cy, pipRadius * 1.15);
+    g.addColorStop(0, `rgb(${pipVal},${pipVal},${pipVal})`);
+    g.addColorStop(0.82, `rgb(${Math.min(255, pipVal + 18)},${Math.min(255, pipVal + 18)},${Math.min(255, pipVal + 18)})`);
+    g.addColorStop(1, `rgb(${baseVal},${baseVal},${baseVal})`);
+    rctx.fillStyle = g;
+    rctx.beginPath();
+    rctx.arc(cx, cy, pipRadius * 1.15, 0, Math.PI * 2);
+    rctx.fill();
+  }
+
+  const roughnessMap = new THREE.CanvasTexture(rCanvas);
+  roughnessMap.anisotropy = 4;
+
+  return { normalMap, roughnessMap };
+}
+
+function drawConcavePip(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  palette: {
+    rimLight: string;
+    rimDark: string;
+    deepWall: string;
+    midFill: string;
+    floorBounce: string;
+    crescent: string;
+  }
+): void {
+  // 1. Subtle outer recessed rim bevel (dark upper-left edge, bright lower-right catch-light)
+  const rimGrad = ctx.createLinearGradient(cx - r * 1.12, cy - r * 1.12, cx + r * 1.12, cy + r * 1.12);
+  rimGrad.addColorStop(0, palette.rimDark);
+  rimGrad.addColorStop(0.46, 'rgba(0,0,0,0)');
+  rimGrad.addColorStop(1, palette.rimLight);
+  ctx.fillStyle = rimGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 1.14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Concave carved bowl fill: light hits the LOWER-RIGHT inner floor while UPPER-LEFT falls in deep shadow
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  const bowlGrad = ctx.createRadialGradient(
+    cx + r * 0.28,
+    cy + r * 0.3,
+    r * 0.08,
+    cx,
+    cy,
+    r * 1.18
+  );
+  bowlGrad.addColorStop(0, palette.floorBounce);
+  bowlGrad.addColorStop(0.52, palette.midFill);
+  bowlGrad.addColorStop(1, palette.deepWall);
+  ctx.fillStyle = bowlGrad;
+  ctx.fillRect(cx - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2);
+
+  // 3. Cast inner cavity shadow along upper-left rim (unmistakable recessed depth cue)
+  const shadowGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r * 0.55, cy + r * 0.55);
+  shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.54)');
+  shadowGrad.addColorStop(0.42, 'rgba(0, 0, 0, 0.14)');
+  shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.fillRect(cx - r - 2, cy - r - 2, (r + 2) * 2, (r + 2) * 2);
+
+  // 4. Lower-right curved enamel gleam inside the recessed pit
+  ctx.strokeStyle = palette.crescent;
+  ctx.lineWidth = Math.max(2.2, r * 0.13);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.78, Math.PI * 0.08, Math.PI * 0.44);
+  ctx.stroke();
+
+  // 5. Crisp inner rim edge shadow so cavity boundary feels precision-drilled
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function makeClassicFaceTexture(value: number): {
   map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.CanvasTexture;
 } {
-  const size = 256;
-
-  // Color canvas
+  const size = 384;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Warm ivory base with soft radial gradient for tactile porcelain depth
-  const bg = ctx.createRadialGradient(size * 0.42, size * 0.38, 12, size * 0.5, size * 0.5, size * 0.72);
-  bg.addColorStop(0, '#fffdf7');
-  bg.addColorStop(0.72, '#f5eee0');
-  bg.addColorStop(1, '#dfd2bc');
+  // Luxury warm pearl-ivory porcelain base with soft ambient occlusion toward rounded corners
+  const bg = ctx.createRadialGradient(
+    size * 0.44,
+    size * 0.4,
+    size * 0.06,
+    size * 0.5,
+    size * 0.5,
+    size * 0.74
+  );
+  bg.addColorStop(0, '#fffef9');
+  bg.addColorStop(0.58, '#f8f2e4');
+  bg.addColorStop(0.86, '#eadec9');
+  bg.addColorStop(1, '#d9c8ac');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle inner rounded frame bevel
-  const pad = 16;
-  const rad = 28;
-  ctx.strokeStyle = 'rgba(130, 108, 82, 0.22)';
+  // Delicate luxury double-bevel inner contour (subtle gold-champagne hairline + ivory highlight)
+  const pad = 28;
+  const rad = 44;
+  ctx.strokeStyle = 'rgba(155, 130, 96, 0.22)';
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, rad);
   ctx.stroke();
 
-  // Bump canvas
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bctx = bumpCanvas.getContext('2d')!;
-  bctx.fillStyle = '#c8c8c8';
-  bctx.fillRect(0, 0, size, size);
-  bctx.strokeStyle = '#909090';
-  bctx.lineWidth = 8;
-  bctx.beginPath();
-  bctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, rad);
-  bctx.stroke();
-
-  // Pips (1 & 4 have classic crimson accent, others rich charcoal-navy)
-  const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
-  const pipRadius = value === 1 ? 34 : 21;
-  const isRed = value === 1 || value === 4;
-
-  for (const [nx, ny] of pips) {
-    const cx = nx * size;
-    const cy = ny * size;
-
-    // Outer recessed rim shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-    ctx.beginPath();
-    ctx.arc(cx, cy + 2, pipRadius + 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Pip fill with glossy specular gradient
-    const pGrad = ctx.createRadialGradient(
-      cx - pipRadius * 0.28,
-      cy - pipRadius * 0.28,
-      2,
-      cx,
-      cy,
-      pipRadius
-    );
-    if (isRed) {
-      pGrad.addColorStop(0, '#ff6859');
-      pGrad.addColorStop(0.5, '#d9342b');
-      pGrad.addColorStop(1, '#8c1712');
-    } else {
-      pGrad.addColorStop(0, '#445268');
-      pGrad.addColorStop(0.55, '#1f2937');
-      pGrad.addColorStop(1, '#0e141c');
-    }
-    ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, pipRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Small crisp highlight dot
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.beginPath();
-    ctx.arc(cx - pipRadius * 0.3, cy - pipRadius * 0.3, pipRadius * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Recessed dimple on bump map
-    const bGrad = bctx.createRadialGradient(cx, cy, 2, cx, cy, pipRadius);
-    bGrad.addColorStop(0, '#282828');
-    bGrad.addColorStop(0.8, '#5a5a5a');
-    bGrad.addColorStop(1, '#c8c8c8');
-    bctx.fillStyle = bGrad;
-    bctx.beginPath();
-    bctx.arc(cx, cy, pipRadius + 2, 0, Math.PI * 2);
-    bctx.fill();
-  }
-
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.anisotropy = 4;
-
-  return { map, bumpMap };
-}
-
-function drawCatPaw(
-  ctx: CanvasRenderingContext2D,
-  bctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  accentCoral: boolean
-): void {
-  const lightHex = accentCoral ? '#ffadc9' : '#ff9ec2';
-  const midHex = accentCoral ? '#ff5c93' : '#f25c94';
-  const deepHex = accentCoral ? '#d92f6c' : '#cf3873';
-
-  // Soft blush halo behind the paw print
-  const halo = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.28);
-  halo.addColorStop(0, 'rgba(255, 166, 200, 0.28)');
-  halo.addColorStop(1, 'rgba(255, 166, 200, 0)');
-  ctx.fillStyle = halo;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.28, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Helper to paint one plump glossy pink bean (color + raised bump)
-  const paintBean = (
-    bx: number,
-    by: number,
-    rx: number,
-    ry: number,
-    rot: number
-  ) => {
-    ctx.save();
-    ctx.translate(bx, by);
-    ctx.rotate(rot);
-
-    // Subtle warm drop shadow
-    ctx.fillStyle = 'rgba(170, 56, 98, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(0, ry * 0.16, rx * 1.04, ry * 1.02, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Plump glossy pink toe bean
-    const grad = ctx.createRadialGradient(-rx * 0.26, -ry * 0.3, rx * 0.08, 0, 0, Math.max(rx, ry) * 1.15);
-    grad.addColorStop(0, lightHex);
-    grad.addColorStop(0.58, midHex);
-    grad.addColorStop(1, deepHex);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Glossy specular shine dot
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.beginPath();
-    ctx.ellipse(-rx * 0.28, -ry * 0.32, rx * 0.28, ry * 0.2, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Raised pillowy bump height for 3D squishy toe-bean highlight
-    bctx.save();
-    bctx.translate(bx, by);
-    bctx.rotate(rot);
-    const bGrad = bctx.createRadialGradient(0, 0, 1, 0, 0, Math.max(rx, ry));
-    bGrad.addColorStop(0, '#f4f4f4');
-    bGrad.addColorStop(0.75, '#cccccc');
-    bGrad.addColorStop(1, '#787878');
-    bctx.fillStyle = bGrad;
-    bctx.beginPath();
-    bctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-    bctx.fill();
-    bctx.restore();
-  };
-
-  // 4 cute arched oval pink toe beans above the main palm pad
-  const toes: Array<[number, number, number, number, number]> = [
-    [-0.76, -0.32, 0.24, 0.32, -0.44],
-    [-0.27, -0.72, 0.25, 0.34, -0.15],
-    [0.27, -0.72, 0.25, 0.34, 0.15],
-    [0.76, -0.32, 0.24, 0.32, 0.44],
-  ];
-  for (const [ox, oy, rx, ry, rot] of toes) {
-    paintBean(cx + ox * r, cy + oy * r, rx * r, ry * r, rot);
-  }
-
-  // Main plump trilobed palm pad (heart-bean silhouette)
-  const drawMainPath = (targetCtx: CanvasRenderingContext2D, dy = 0) => {
-    const py = cy + r * 0.28 + dy;
-    targetCtx.beginPath();
-    targetCtx.moveTo(cx, py - r * 0.42);
-    targetCtx.bezierCurveTo(
-      cx + r * 0.34, py - r * 0.42,
-      cx + r * 0.62, py - r * 0.04,
-      cx + r * 0.54, py + r * 0.26
-    );
-    targetCtx.bezierCurveTo(
-      cx + r * 0.46, py + r * 0.52,
-      cx + r * 0.14, py + r * 0.48,
-      cx, py + r * 0.35
-    );
-    targetCtx.bezierCurveTo(
-      cx - r * 0.14, py + r * 0.48,
-      cx - r * 0.46, py + r * 0.52,
-      cx - r * 0.54, py + r * 0.26
-    );
-    targetCtx.bezierCurveTo(
-      cx - r * 0.62, py - r * 0.04,
-      cx - r * 0.34, py - r * 0.42,
-      cx, py - r * 0.42
-    );
-    targetCtx.closePath();
-  };
-
-  // Main pad shadow
-  ctx.fillStyle = 'rgba(170, 56, 98, 0.24)';
-  drawMainPath(ctx, r * 0.08);
-  ctx.fill();
-
-  // Main pad glossy fill
-  const mGrad = ctx.createRadialGradient(
-    cx - r * 0.18,
-    cy + r * 0.1,
-    r * 0.08,
-    cx,
-    cy + r * 0.28,
-    r * 0.68
-  );
-  mGrad.addColorStop(0, lightHex);
-  mGrad.addColorStop(0.56, midHex);
-  mGrad.addColorStop(1, deepHex);
-  ctx.fillStyle = mGrad;
-  drawMainPath(ctx, 0);
-  ctx.fill();
-
-  // Main pad highlight crescent
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-  ctx.beginPath();
-  ctx.ellipse(cx - r * 0.17, cy + r * 0.12, r * 0.17, r * 0.1, -0.35, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Main pad raised bump height
-  const mbGrad = bctx.createRadialGradient(cx, cy + r * 0.28, r * 0.08, cx, cy + r * 0.28, r * 0.62);
-  mbGrad.addColorStop(0, '#f8f8f8');
-  mbGrad.addColorStop(0.75, '#cecece');
-  mbGrad.addColorStop(1, '#787878');
-  bctx.fillStyle = mbGrad;
-  drawMainPath(bctx, 0);
-  bctx.fill();
-}
-
-function makePlushFaceTexture(value: number): {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
-} {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  // Soft milky-cream blush ceramic base
-  const bg = ctx.createRadialGradient(size * 0.42, size * 0.36, 14, size * 0.5, size * 0.5, size * 0.78);
-  bg.addColorStop(0, '#fffdfb');
-  bg.addColorStop(0.62, '#fff1ec');
-  bg.addColorStop(1, '#fad8df');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, size, size);
-
-  // Cute soft pastel-pink rounded frame
-  ctx.strokeStyle = 'rgba(244, 128, 168, 0.42)';
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.roundRect(10, 10, size - 20, size - 20, 32);
+  ctx.roundRect(pad + 4, pad + 4, size - (pad + 4) * 2, size - (pad + 4) * 2, rad - 3);
   ctx.stroke();
 
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bctx = bumpCanvas.getContext('2d')!;
-  bctx.fillStyle = '#787878';
-  bctx.fillRect(0, 0, size, size);
-
   const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
-  const isAccent = value === 1 || value === 4;
-  const pawScale = value === 1 ? 54 : value === 6 ? 24 : 27;
+  const pipRadius = value === 1 ? 50 : 30;
+  const isRed = value === 1 || value === 4;
+
+  const palette = isRed
+    ? {
+        rimLight: 'rgba(255, 255, 255, 0.85)',
+        rimDark: 'rgba(110, 74, 48, 0.34)',
+        deepWall: '#6b0d09',
+        midFill: '#c9261e',
+        floorBounce: '#f24f42',
+        crescent: 'rgba(255, 206, 198, 0.48)',
+      }
+    : {
+        rimLight: 'rgba(255, 255, 255, 0.85)',
+        rimDark: 'rgba(105, 86, 62, 0.34)',
+        deepWall: '#090d14',
+        midFill: '#1c2636',
+        floorBounce: '#3b4a62',
+        crescent: 'rgba(205, 224, 250, 0.36)',
+      };
 
   for (const [nx, ny] of pips) {
-    drawCatPaw(ctx, bctx, nx * size, ny * size + (value === 1 ? 6 : 2), pawScale, isAccent);
+    drawConcavePip(ctx, nx * size, ny * size, pipRadius, palette);
   }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
 
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.anisotropy = 4;
+  const { normalMap, roughnessMap } = buildRecessedMaps(size, pips, pipRadius, 0.24, 0.12, 0.92);
 
-  return { map, bumpMap };
+  return { map, normalMap, roughnessMap };
 }
 
 function makeGlassFaceTexture(value: number): {
   map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.CanvasTexture;
 } {
-  const size = 256;
+  const size = 384;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -351,119 +328,90 @@ function makeGlassFaceTexture(value: number): {
 
   // Luminous crystal ice-blue glass pane base
   const bg = ctx.createLinearGradient(0, 0, size, size);
-  bg.addColorStop(0, '#e6f9ff');
-  bg.addColorStop(0.45, '#b6ecff');
+  bg.addColorStop(0, '#eefbff');
+  bg.addColorStop(0.45, '#bceeff');
   bg.addColorStop(1, '#79d2fc');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  // Diagonal glossy glass specular streaks
+  // Crisp diagonal specular refraction bands
   ctx.save();
   ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
   ctx.beginPath();
-  ctx.moveTo(16, 0);
-  ctx.lineTo(84, 0);
-  ctx.lineTo(0, 84);
-  ctx.lineTo(0, 16);
+  ctx.moveTo(24, 0);
+  ctx.lineTo(120, 0);
+  ctx.lineTo(0, 120);
+  ctx.lineTo(0, 24);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.beginPath();
-  ctx.moveTo(120, 0);
-  ctx.lineTo(156, 0);
-  ctx.lineTo(0, 156);
-  ctx.lineTo(0, 120);
+  ctx.moveTo(176, 0);
+  ctx.lineTo(226, 0);
+  ctx.lineTo(0, 226);
+  ctx.lineTo(0, 176);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 
-  // Sharp glowing frosted crystal rim bevel
-  const pad = 12;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  // Frosted luminous crystal bevel border
+  const pad = 22;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 24);
+  ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 40);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(14, 116, 174, 0.35)';
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(14, 116, 174, 0.34)';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(pad + 6, pad + 6, size - (pad + 6) * 2, size - (pad + 6) * 2, 20);
+  ctx.roundRect(pad + 8, pad + 8, size - (pad + 8) * 2, size - (pad + 8) * 2, 34);
   ctx.stroke();
 
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = size;
-  bumpCanvas.height = size;
-  const bctx = bumpCanvas.getContext('2d')!;
-  bctx.fillStyle = '#d4d4d4';
-  bctx.fillRect(0, 0, size, size);
-
-  // High-contrast etched crystal gemstone pips
   const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
-  const pipRadius = value === 1 ? 35 : 22;
+  const pipRadius = value === 1 ? 50 : 30;
   const isRuby = value === 1 || value === 4;
 
+  const palette = isRuby
+    ? {
+        rimLight: 'rgba(255, 255, 255, 0.96)',
+        rimDark: 'rgba(12, 74, 110, 0.36)',
+        deepWall: '#780b2a',
+        midFill: '#e11d48',
+        floorBounce: '#ff7399',
+        crescent: 'rgba(255, 232, 240, 0.72)',
+      }
+    : {
+        rimLight: 'rgba(255, 255, 255, 0.96)',
+        rimDark: 'rgba(12, 74, 110, 0.36)',
+        deepWall: '#122263',
+        midFill: '#1d4ed8',
+        floorBounce: '#60a5fa',
+        crescent: 'rgba(224, 246, 255, 0.72)',
+      };
+
   for (const [nx, ny] of pips) {
-    const cx = nx * size;
-    const cy = ny * size;
-
-    // Bright icy-white refractive halo so pips stay super crisp on transparent glass
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    // Icy refractive outer ring so etched crystal pips stay jewel-crisp against transparent glass
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
     ctx.beginPath();
-    ctx.arc(cx, cy, pipRadius + 4.5, 0, Math.PI * 2);
+    ctx.arc(nx * size, ny * size, pipRadius * 1.18, 0, Math.PI * 2);
     ctx.fill();
 
-    const pGrad = ctx.createRadialGradient(
-      cx - pipRadius * 0.3,
-      cy - pipRadius * 0.3,
-      2,
-      cx,
-      cy,
-      pipRadius
-    );
-    if (isRuby) {
-      pGrad.addColorStop(0, '#ff9bb8');
-      pGrad.addColorStop(0.45, '#f43f5e');
-      pGrad.addColorStop(1, '#9f1239');
-    } else {
-      pGrad.addColorStop(0, '#60a5fa');
-      pGrad.addColorStop(0.5, '#1d4ed8');
-      pGrad.addColorStop(1, '#1e3a8a');
-    }
-    ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, pipRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Specular jewel glint
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-    ctx.beginPath();
-    ctx.arc(cx - pipRadius * 0.32, cy - pipRadius * 0.32, pipRadius * 0.25, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Etched crystal groove on bump map
-    const bGrad = bctx.createRadialGradient(cx, cy, 2, cx, cy, pipRadius);
-    bGrad.addColorStop(0, '#404040');
-    bGrad.addColorStop(1, '#d4d4d4');
-    bctx.fillStyle = bGrad;
-    bctx.beginPath();
-    bctx.arc(cx, cy, pipRadius + 2, 0, Math.PI * 2);
-    bctx.fill();
+    drawConcavePip(ctx, nx * size, ny * size, pipRadius, palette);
   }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
 
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.anisotropy = 4;
+  const { normalMap, roughnessMap } = buildRecessedMaps(size, pips, pipRadius, 0.08, 0.16, 0.85);
 
-  return { map, bumpMap };
+  return { map, normalMap, roughnessMap };
 }
 
 /**
- * Returns 6 MeshStandardMaterials (or MeshPhysicalMaterials for glass) in Three.js BoxGeometry order:
+ * Returns 6 MeshPhysicalMaterials in Three.js BoxGeometry / RoundedBoxGeometry order:
  *   0: +X (east = 3)
  *   1: -X (west = 4)
  *   2: +Y (top = 6)
@@ -471,101 +419,78 @@ function makeGlassFaceTexture(value: number): {
  *   4: +Z (south = 5)
  *   5: -Z (north = 2)
  */
-export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshStandardMaterial[] {
+export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshPhysicalMaterial[] {
   const order = [3, 4, 6, 1, 5, 2];
   return order.map((faceVal) => {
-    if (skin === 'plush') {
-      const { map, bumpMap } = makePlushFaceTexture(faceVal);
-      return new THREE.MeshPhysicalMaterial({
-        map,
-        bumpMap,
-        bumpScale: 0.06,
-        roughness: 0.22,
-        metalness: 0.02,
-        clearcoat: 0.72,
-        clearcoatRoughness: 0.14,
-      });
-    }
     if (skin === 'glass') {
-      const { map, bumpMap } = makeGlassFaceTexture(faceVal);
+      const { map, normalMap, roughnessMap } = makeGlassFaceTexture(faceVal);
       return new THREE.MeshPhysicalMaterial({
         map,
-        bumpMap,
-        bumpScale: 0.03,
-        roughness: 0.05,
+        normalMap,
+        normalScale: new THREE.Vector2(1.35, 1.35),
+        roughnessMap,
+        roughness: 0.9,
         metalness: 0.08,
         clearcoat: 1.0,
         clearcoatRoughness: 0.04,
         transparent: true,
-        opacity: 0.74,
+        opacity: 0.76,
         emissive: new THREE.Color(0x38bdf8),
-        emissiveIntensity: 0.14,
+        emissiveIntensity: 0.13,
       });
     }
-    const { map, bumpMap } = makeClassicFaceTexture(faceVal);
-    return new THREE.MeshStandardMaterial({
+    const { map, normalMap, roughnessMap } = makeClassicFaceTexture(faceVal);
+    return new THREE.MeshPhysicalMaterial({
       map,
-      bumpMap,
-      bumpScale: 0.04,
-      roughness: 0.24,
-      metalness: 0.04,
+      normalMap,
+      normalScale: new THREE.Vector2(1.48, 1.48),
+      roughnessMap,
+      roughness: 0.92,
+      metalness: 0.03,
+      clearcoat: 0.76,
+      clearcoatRoughness: 0.14,
     });
   });
 }
 
 /**
- * Builds extra 3D attachments mounted directly onto the hero dice mesh:
- *  - plushGroup: delicate blossom-pink rim edge highlights for the Cat Paw Dice skin
- *  - glassGroup: luminous crystal bevel wireframe + floating glowing crystal core inside the glass cube
+ * Builds extra 3D attachments mounted inside the hero dice mesh:
+ *  - glassGroup: floating luminous crystal core + delicate inner orbit ring tucked cleanly inside the rounded crystal die
  */
 export function createDiceSkinAccessories(diceSize: number): {
-  plushGroup: THREE.Group;
   glassGroup: THREE.Group;
   glassCore: THREE.Mesh;
 } {
-  // 1. Cat Paw Dice: soft pastel-pink glossy rim highlight
-  const plushGroup = new THREE.Group();
-  const pinkEdges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(diceSize + 0.012, diceSize + 0.012, diceSize + 0.012)),
-    new THREE.LineBasicMaterial({
-      color: 0xffa6c9,
-      transparent: true,
-      opacity: 0.85,
-    })
-  );
-  plushGroup.add(pinkEdges);
-  plushGroup.visible = false;
-
-  // 2. Glass glowing edge highlights + inner floating crystal core
   const glassGroup = new THREE.Group();
-  const edgeLines = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(diceSize + 0.015, diceSize + 0.015, diceSize + 0.015)),
+
+  const innerPrism = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.OctahedronGeometry(diceSize * 0.34, 0)),
     new THREE.LineBasicMaterial({
       color: 0xe6fbff,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.72,
     })
   );
-  glassGroup.add(edgeLines);
+  glassGroup.add(innerPrism);
 
   const glassCore = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.36, 0),
+    new THREE.OctahedronGeometry(0.34, 0),
     new THREE.MeshStandardMaterial({
       color: 0xe0f9ff,
       emissive: 0x38bdf8,
-      emissiveIntensity: 1.4,
-      roughness: 0.1,
-      metalness: 0.35,
+      emissiveIntensity: 1.45,
+      roughness: 0.08,
+      metalness: 0.38,
     })
   );
   glassGroup.add(glassCore);
 
   const innerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.032, 8, 22),
+    new THREE.TorusGeometry(0.45, 0.028, 8, 24),
     new THREE.MeshBasicMaterial({
       color: 0xfff3b0,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.76,
     })
   );
   innerRing.rotation.x = Math.PI * 0.35;
@@ -573,7 +498,7 @@ export function createDiceSkinAccessories(diceSize: number): {
 
   glassGroup.visible = false;
 
-  return { plushGroup, glassGroup, glassCore };
+  return { glassGroup, glassCore };
 }
 
 export function createTileTexture(

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type {
   ActiveBattle,
   BossVariant,
@@ -165,9 +166,8 @@ export class GameEngine {
   private world: BuiltWorld | null = null;
   private diceGroup: THREE.Group;
   private diceMesh: THREE.Mesh;
-  private diceMaterials: THREE.MeshStandardMaterial[];
+  private diceMaterials: THREE.MeshPhysicalMaterial[];
   private diceSkin: DiceSkinId = 'classic';
-  private plushAccessoryGroup: THREE.Group;
   private glassAccessoryGroup: THREE.Group;
   private glassCore: THREE.Mesh;
   private diceShadow: THREE.Mesh;
@@ -306,20 +306,24 @@ export class GameEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Hero Dice Mesh + 3D Skin Accessories
+    // Hero Dice Mesh (refined chamfered rounded cube) + 3D Skin Accessories
     this.diceGroup = new THREE.Group();
-    const diceGeo = new THREE.BoxGeometry(DICE_SIZE, DICE_SIZE, DICE_SIZE);
+    const diceGeo = new RoundedBoxGeometry(
+      DICE_SIZE,
+      DICE_SIZE,
+      DICE_SIZE,
+      4,
+      DICE_SIZE * 0.14
+    );
     this.diceMaterials = createDiceMaterials(this.diceSkin);
     this.diceMesh = new THREE.Mesh(diceGeo, this.diceMaterials);
     this.diceMesh.castShadow = true;
     this.diceMesh.receiveShadow = true;
     this.diceMesh.renderOrder = 2;
     const accessories = createDiceSkinAccessories(DICE_SIZE);
-    this.plushAccessoryGroup = accessories.plushGroup;
     this.glassAccessoryGroup = accessories.glassGroup;
     this.glassCore = accessories.glassCore;
     this.glassCore.renderOrder = 1;
-    this.diceMesh.add(this.plushAccessoryGroup);
     this.diceMesh.add(this.glassAccessoryGroup);
     this.diceGroup.add(this.diceMesh);
 
@@ -411,16 +415,16 @@ export class GameEngine {
       this.diceMesh.material = this.diceMaterials;
       for (const m of oldMats) {
         m.map?.dispose();
+        m.normalMap?.dispose();
+        m.roughnessMap?.dispose();
         m.bumpMap?.dispose();
         m.dispose();
       }
     }
-    this.plushAccessoryGroup.visible = skin === 'plush';
     this.glassAccessoryGroup.visible = skin === 'glass';
 
     if (withFx) {
-      const burstColor =
-        skin === 'plush' ? 0xff7fb3 : skin === 'glass' ? 0x7ce8ff : 0xffd359;
+      const burstColor = skin === 'glass' ? 0x7ce8ff : 0xffd359;
       this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 0.6, 0)), burstColor, 18);
       this.squashTimer = 0.14;
       audio.playLucky6Arm();
@@ -2432,12 +2436,7 @@ export class GameEngine {
         this.camShakeIntensity = 0.56;
         void haptics.heavy();
         const burstOrigin = d.origin.clone().add(new THREE.Vector3(0, 0.5, 0));
-        const skinColor =
-          this.diceSkin === 'plush'
-            ? 0xff7fb3
-            : this.diceSkin === 'glass'
-              ? 0x7ce8ff
-              : 0xfbf7ee;
+        const skinColor = this.diceSkin === 'glass' ? 0x7ce8ff : 0xfbf7ee;
         this.spawnBurst(burstOrigin, 0xff3b2f, 28);
         this.spawnBurst(burstOrigin, skinColor, 24);
         this.spawnBurst(burstOrigin, 0x242834, 14);

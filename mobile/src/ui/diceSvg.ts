@@ -9,8 +9,12 @@ const PIP_COORDS: Record<number, Array<[number, number]>> = {
   6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
 };
 
-let svgGradUid = 0;
+let svgUid = 0;
 
+/**
+ * Renders a refined luxury die face with true concave recessed pips:
+ * upper-left inner cavity shadow + lower-right bounced light crescent + outer micro-bevel rim.
+ */
 export function renderDiceSvg(
   value: number,
   highlight = false,
@@ -19,82 +23,109 @@ export function renderDiceSvg(
   const clamped = Math.max(1, Math.min(6, Math.round(value)));
   const pips = PIP_COORDS[clamped];
   const isAccent = clamped === 1 || clamped === 4;
-  const r = clamped === 1 ? 14 : 9.2;
+  const r = clamped === 1 ? 13.8 : 8.9;
+  const uid = ++svgUid;
 
-  if (skin === 'plush') {
-    const gid = `pawBg_${++svgGradUid}`;
-    const stroke = highlight ? '#f0b429' : '#f48fb1';
-    const pawScale = clamped === 1 ? 23 : clamped === 6 ? 10.2 : 11.4;
-    const padColor = isAccent ? '#ff4d8d' : '#f25c94';
-    const paws = pips
+  if (skin === 'glass') {
+    const bgId = `dgBg_${uid}`;
+    const pipId = `dgPip_${uid}`;
+    const rimId = `dgRim_${uid}`;
+    const stroke = highlight ? '#f0b429' : '#ffffff';
+
+    const deepStop = isAccent ? '#780b2a' : '#122263';
+    const midStop = isAccent ? '#e11d48' : '#1d4ed8';
+    const lightStop = isAccent ? '#ff7ba0' : '#60a5fa';
+
+    const circles = pips
       .map(([cx, cy]) => {
-        const s = pawScale;
-        const oy = clamped === 1 ? 2.5 : 0.8;
+        const arcR = (r * 0.72).toFixed(2);
+        const ax1 = (cx + r * 0.68).toFixed(2);
+        const ay1 = (cy + r * 0.22).toFixed(2);
+        const ax2 = (cx + r * 0.16).toFixed(2);
+        const ay2 = (cy + r * 0.7).toFixed(2);
         return `
-        <g transform="translate(${cx}, ${cy + oy})">
-          <ellipse cx="${(-0.74 * s).toFixed(1)}" cy="${(-0.3 * s).toFixed(1)}" rx="${(0.24 * s).toFixed(1)}" ry="${(0.32 * s).toFixed(1)}" transform="rotate(-24 ${(-0.74 * s).toFixed(1)} ${(-0.3 * s).toFixed(1)})" fill="${padColor}" />
-          <ellipse cx="${(-0.26 * s).toFixed(1)}" cy="${(-0.7 * s).toFixed(1)}" rx="${(0.25 * s).toFixed(1)}" ry="${(0.33 * s).toFixed(1)}" transform="rotate(-9 ${(-0.26 * s).toFixed(1)} ${(-0.7 * s).toFixed(1)})" fill="${padColor}" />
-          <ellipse cx="${(0.26 * s).toFixed(1)}" cy="${(-0.7 * s).toFixed(1)}" rx="${(0.25 * s).toFixed(1)}" ry="${(0.33 * s).toFixed(1)}" transform="rotate(9 ${(0.26 * s).toFixed(1)} ${(-0.7 * s).toFixed(1)})" fill="${padColor}" />
-          <ellipse cx="${(0.74 * s).toFixed(1)}" cy="${(-0.3 * s).toFixed(1)}" rx="${(0.24 * s).toFixed(1)}" ry="${(0.32 * s).toFixed(1)}" transform="rotate(24 ${(0.74 * s).toFixed(1)} ${(-0.3 * s).toFixed(1)})" fill="${padColor}" />
-          <path d="M 0,${(-0.14 * s).toFixed(1)} C ${(0.34 * s).toFixed(1)},${(-0.14 * s).toFixed(1)} ${(0.62 * s).toFixed(1)},${(0.24 * s).toFixed(1)} ${(0.54 * s).toFixed(1)},${(0.54 * s).toFixed(1)} C ${(0.45 * s).toFixed(1)},${(0.78 * s).toFixed(1)} ${(0.14 * s).toFixed(1)},${(0.74 * s).toFixed(1)} 0,${(0.62 * s).toFixed(1)} C ${(-0.14 * s).toFixed(1)},${(0.74 * s).toFixed(1)} ${(-0.45 * s).toFixed(1)},${(0.78 * s).toFixed(1)} ${(-0.54 * s).toFixed(1)},${(0.54 * s).toFixed(1)} C ${(-0.62 * s).toFixed(1)},${(0.24 * s).toFixed(1)} ${(-0.34 * s).toFixed(1)},${(-0.14 * s).toFixed(1)} 0,${(-0.14 * s).toFixed(1)} Z" fill="${padColor}" />
-          <ellipse cx="${(-0.16 * s).toFixed(1)}" cy="${(0.28 * s).toFixed(1)}" rx="${(0.16 * s).toFixed(1)}" ry="${(0.09 * s).toFixed(1)}" transform="rotate(-18 ${(-0.16 * s).toFixed(1)} ${(0.28 * s).toFixed(1)})" fill="rgba(255,255,255,0.68)" />
-        </g>`;
+          <circle cx="${cx}" cy="${cy}" r="${(r + 1.8).toFixed(2)}" fill="rgba(255,255,255,0.68)" />
+          <circle cx="${cx}" cy="${cy}" r="${(r + 0.9).toFixed(2)}" fill="url(#${rimId})" />
+          <circle cx="${cx}" cy="${cy}" r="${r.toFixed(2)}" fill="url(#${pipId})" stroke="rgba(10,30,68,0.28)" stroke-width="0.9" />
+          <path d="M ${ax1} ${ay1} A ${arcR} ${arcR} 0 0 1 ${ax2} ${ay2}" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.6" stroke-linecap="round" />`;
       })
       .join('');
 
     return `
       <svg viewBox="0 0 100 100" class="die-face-svg" aria-hidden="true">
         <defs>
-          <radialGradient id="${gid}" cx="38%" cy="34%" r="74%">
-            <stop offset="0%" stop-color="#fffdfb" />
-            <stop offset="65%" stop-color="#fff0eb" />
-            <stop offset="100%" stop-color="#fad5de" />
+          <linearGradient id="${bgId}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="${highlight ? '#f0fbff' : '#e6f9ff'}" />
+            <stop offset="52%" stop-color="${highlight ? '#ccf2ff' : '#b7ebff'}" />
+            <stop offset="100%" stop-color="#7cd4fc" />
+          </linearGradient>
+          <linearGradient id="${rimId}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="rgba(12,74,110,0.34)" />
+            <stop offset="50%" stop-color="rgba(255,255,255,0)" />
+            <stop offset="100%" stop-color="rgba(255,255,255,0.92)" />
+          </linearGradient>
+          <radialGradient id="${pipId}" cx="66%" cy="68%" r="78%" fx="68%" fy="70%">
+            <stop offset="0%" stop-color="${lightStop}" />
+            <stop offset="54%" stop-color="${midStop}" />
+            <stop offset="100%" stop-color="${deepStop}" />
           </radialGradient>
         </defs>
-        <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${gid})" stroke="${stroke}" stroke-width="4.5" />
-        ${paws}
-      </svg>
-    `;
-  }
-
-  if (skin === 'glass') {
-    const bg = highlight ? '#d9f4ff' : '#c8f0ff';
-    const stroke = highlight ? '#f0b429' : '#ffffff';
-    const fill = isAccent ? '#f43f5e' : '#1d4ed8';
-    const circles = pips
-      .map(
-        ([cx, cy]) => `
-        <circle cx="${cx}" cy="${cy}" r="${r + 2}" fill="rgba(255,255,255,0.72)" />
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" />
-        <circle cx="${cx - r * 0.3}" cy="${cy - r * 0.3}" r="${r * 0.28}" fill="rgba(255,255,255,0.85)" />`
-      )
-      .join('');
-
-    return `
-      <svg viewBox="0 0 100 100" class="die-face-svg" aria-hidden="true">
-        <rect x="4" y="4" width="92" height="92" rx="20" fill="${bg}" fill-opacity="0.82" stroke="${stroke}" stroke-width="5" />
+        <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${bgId})" fill-opacity="0.88" stroke="${stroke}" stroke-width="4.5" />
         <polygon points="10,6 42,6 6,42 6,10" fill="rgba(255,255,255,0.55)" />
         <polygon points="56,6 70,6 6,70 6,56" fill="rgba(255,255,255,0.28)" />
-        <rect x="9" y="9" width="82" height="82" rx="16" fill="none" stroke="rgba(14,116,174,0.32)" stroke-width="2" />
+        <rect x="9.5" y="9.5" width="81" height="81" rx="17" fill="none" stroke="rgba(14,116,174,0.3)" stroke-width="1.8" />
         ${circles}
       </svg>
     `;
   }
 
-  const fill = isAccent ? '#d9382e' : '#1f2937';
-  const circles = pips
-    .map(
-      ([cx, cy]) =>
-        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" />`
-    )
-    .join('');
+  // Luxury porcelain-ivory classic die with deeply carved recessed concave pips
+  const bgId = `dcBg_${uid}`;
+  const pipId = `dcPip_${uid}`;
+  const rimId = `dcRim_${uid}`;
+  const stroke = highlight ? '#e09b24' : '#d6c6ac';
 
-  const bg = highlight ? '#fff4cf' : '#fbf7ee';
-  const stroke = highlight ? '#e09b24' : '#d8ccb7';
+  const deepStop = isAccent ? '#630c08' : '#080c12';
+  const midStop = isAccent ? '#c7241c' : '#1b2534';
+  const lightStop = isAccent ? '#f04e41' : '#3a4a62';
+  const arcTint = isAccent ? 'rgba(255,212,204,0.52)' : 'rgba(205,224,250,0.42)';
+
+  const circles = pips
+    .map(([cx, cy]) => {
+      const arcR = (r * 0.72).toFixed(2);
+      const ax1 = (cx + r * 0.68).toFixed(2);
+      const ay1 = (cy + r * 0.22).toFixed(2);
+      const ax2 = (cx + r * 0.16).toFixed(2);
+      const ay2 = (cy + r * 0.7).toFixed(2);
+      return `
+        <circle cx="${cx}" cy="${cy}" r="${(r + 1.35).toFixed(2)}" fill="url(#${rimId})" />
+        <circle cx="${cx}" cy="${cy}" r="${r.toFixed(2)}" fill="url(#${pipId})" stroke="rgba(0,0,0,0.26)" stroke-width="0.9" />
+        <path d="M ${ax1} ${ay1} A ${arcR} ${arcR} 0 0 1 ${ax2} ${ay2}" fill="none" stroke="${arcTint}" stroke-width="1.5" stroke-linecap="round" />`;
+    })
+    .join('');
 
   return `
     <svg viewBox="0 0 100 100" class="die-face-svg" aria-hidden="true">
-      <rect x="4" y="4" width="92" height="92" rx="20" fill="${bg}" stroke="${stroke}" stroke-width="5" />
+      <defs>
+        <radialGradient id="${bgId}" cx="40%" cy="34%" r="76%">
+          <stop offset="0%" stop-color="${highlight ? '#fff9e0' : '#fffef9'}" />
+          <stop offset="62%" stop-color="${highlight ? '#fff0c2' : '#f7f0e2'}" />
+          <stop offset="100%" stop-color="${highlight ? '#f3d997' : '#e0d0b6'}" />
+        </radialGradient>
+        <linearGradient id="${rimId}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="rgba(105,82,56,0.36)" />
+          <stop offset="48%" stop-color="rgba(255,255,255,0)" />
+          <stop offset="100%" stop-color="rgba(255,255,255,0.9)" />
+        </linearGradient>
+        <radialGradient id="${pipId}" cx="66%" cy="68%" r="78%" fx="68%" fy="70%">
+          <stop offset="0%" stop-color="${lightStop}" />
+          <stop offset="52%" stop-color="${midStop}" />
+          <stop offset="100%" stop-color="${deepStop}" />
+        </radialGradient>
+      </defs>
+      <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${bgId})" stroke="${stroke}" stroke-width="4.5" />
+      <rect x="9.5" y="9.5" width="81" height="81" rx="17" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.6" />
+      <rect x="8" y="8" width="84" height="84" rx="18" fill="none" stroke="rgba(145,120,86,0.18)" stroke-width="1.2" />
       ${circles}
     </svg>
   `;

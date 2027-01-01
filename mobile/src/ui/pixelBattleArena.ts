@@ -60,48 +60,37 @@ const PIXEL_FONT: Record<string, string[]> = {
 };
 
 const HERO_CLASSIC: string[] = [
-  '....bbbbbb....',
-  '...bRRRRRRb...',
-  '..bWWWWWWWWb..',
-  '..bWwwwwwwWb..',
-  '..bWwKwwKwWb..',
-  '..bWwwwwwwWb..',
-  '..bWwwRRwwWb..',
-  '..bWwwRRwwWb..',
-  '..bWwwwwwwWb..',
-  '..bWddddddWb..',
-  '...bbbbbbbb...',
-  '....bb..bb....',
-];
-
-const HERO_CATPAW: string[] = [
-  '..bb......bb..',
-  '.bPb......bPb.',
-  '.bPWbbbbbbWPb.',
-  '..bWWWWWWWWb..',
-  '..bWwwPPwwWb..',
-  '..bWwPwwPwWb..',
-  '..bWwPPPPwWb..',
-  '..bWwwPPwwWb..',
-  '..bWKwwwwKWb..',
-  '..bWppppppWb..',
-  '...bbbbbbbb...',
-  '....bb..bb....',
+  '..bbbbbbbbbb..',
+  '.bWWWWWWWWWWb.',
+  'bWWwwwwwwwwWdb',
+  'bWwkkwwwwkkwdb',
+  'bWwkKwwwwkKwdb',
+  'bWwwwwwwwwwwdb',
+  'bWwwwwrrwwwwdb',
+  'bWwwwwrRwwwwdb',
+  'bWwwwwwwwwwwdb',
+  'bWwkkwwwwkkwdb',
+  'bWwkKwwwwkKwdb',
+  'bWWddddddddddb',
+  '.bddddddddddb.',
+  '..bbbbbbbbbb..',
 ];
 
 const HERO_GLASS: string[] = [
-  '....bbbbbb....',
-  '...bCCCCCCb...',
-  '..bCWWWWWWCb..',
-  '..bCWccccWCb..',
-  '..bCcKccKcCb..',
-  '..bCccYYccCb..',
-  '..bCccYYccCb..',
-  '..bCccccccCb..',
-  '..bCccBBccCb..',
-  '..bCddddddCb..',
-  '...bbbbbbbb...',
-  '....bb..bb....',
+  '..bbbbbbbbbb..',
+  '.bWWWWWWWWWWb.',
+  'bWWCCccccccCdb',
+  'bWCBBccccBBcdb',
+  'bWCBSccccBScdb',
+  'bWCccWccccccdb',
+  'bWccccrrccccdb',
+  'bWccccrRccccdb',
+  'bWccccccccWcdb',
+  'bWcBBccccBBcdb',
+  'bWcBSccccBScdb',
+  'bCCddddddddddb',
+  '.bddddddddddb.',
+  '..bbbbbbbbbb..',
 ];
 
 const MONSTER_SPRITES: Record<string, { rows: string[]; palette: Record<string, string> }> = {
@@ -610,43 +599,47 @@ export class PixelBattleArena {
     // Classic 8-bit 2-frame idle bob
     const idleStep = Math.floor(this.time * 4) % 2;
 
-    // 1. Hero pixel fighter
+    // 1. Hero pixel dice
     if (this.heroAlive) {
       const hx = Math.round(this.heroX + this.heroOffsetX);
-      const hy = Math.round(32 + this.heroOffsetY + (idleStep === 1 ? -2 : 0));
+      const hy = Math.round(29 + this.heroOffsetY + (idleStep === 1 ? -2 : 0));
       // Ground shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
       ctx.fillRect(hx + 3, 56, 22, 4);
 
-      const heroSprite =
-        this.heroSkin === 'plush'
-          ? HERO_CATPAW
-          : this.heroSkin === 'glass'
-            ? HERO_GLASS
-            : HERO_CLASSIC;
-      const heroPal: Record<string, string> = {
-        b: '#1a2333',
-        W: '#fffdf7',
-        w: '#f0e7d6',
-        d: '#d6c8b0',
-        K: '#141821',
-        R: '#e03e34',
-        P: '#ff5c94',
-        p: '#fad2df',
-        C: '#a5ecff',
-        c: '#56ccf2',
-        B: '#1d4ed8',
-        Y: '#fff3a0',
-      };
+      const isGlass = this.heroSkin === 'glass';
+      const heroSprite = isGlass ? HERO_GLASS : HERO_CLASSIC;
+      const heroPal: Record<string, string> = isGlass
+        ? {
+            b: '#14385c',
+            W: '#f0fcff',
+            C: '#b8f0ff',
+            c: '#6bd4fa',
+            d: '#3da8de',
+            B: '#102263',
+            S: '#3b82f6',
+            r: '#881337',
+            R: '#fb7185',
+          }
+        : {
+            b: '#2b241c',
+            W: '#fffef8',
+            w: '#f4ebda',
+            d: '#d6c6ac',
+            k: '#090d14',
+            K: '#364459',
+            r: '#7d110c',
+            R: '#ef443a',
+          };
       const flashWhite = this.heroFlash > 0 && Math.floor(this.heroFlash * 30) % 2 === 0;
       this.drawSprite(ctx, heroSprite, heroPal, hx, hy, 2, flashWhite ? '#ff6b63' : null);
 
       // Shield barrier glow
       if (this.shieldGlow > 0) {
         ctx.fillStyle = 'rgba(110, 231, 255, 0.45)';
-        ctx.fillRect(hx + 24, hy - 2, 5, 26);
+        ctx.fillRect(hx + 27, hy - 1, 5, 29);
         ctx.fillStyle = '#e0fbff';
-        ctx.fillRect(hx + 26, hy, 2, 22);
+        ctx.fillRect(hx + 29, hy + 1, 2, 25);
       }
     }
 
