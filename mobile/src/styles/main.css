@@ -1298,8 +1298,8 @@ body {
 }
 
 .battle-die-display.skin-plush .b3d-face {
-  border-radius: 20px;
-  box-shadow: inset 0 0 12px rgba(176, 108, 76, 0.24);
+  border-radius: 19px;
+  box-shadow: 0 0 10px rgba(74, 152, 240, 0.42), inset 0 0 12px rgba(24, 64, 128, 0.28);
 }
 
 .battle-die-display.skin-glass .b3d-face {

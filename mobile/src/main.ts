@@ -34,10 +34,10 @@ const DICE_SKINS: DiceSkinMeta[] = [
   },
   {
     id: 'plush',
-    name: '軟萌絨毛骰',
-    tag: '絨毛',
-    desc: '奶茶奶油毛絨布面、手工縫線與立體蓬鬆毛球邊角',
-    accent: '#d6785c',
+    name: '復古毛毛骰',
+    tag: '毛毛',
+    desc: '美式復古天空藍長毛絨毛造型，多層立體毛流包覆黑絨圓點',
+    accent: '#3b8ee6',
   },
   {
     id: 'glass',

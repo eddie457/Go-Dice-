@@ -379,7 +379,7 @@ export class GameEngine {
 
     if (withFx) {
       const burstColor =
-        skin === 'plush' ? 0xffb3c1 : skin === 'glass' ? 0x7ce8ff : 0xffd359;
+        skin === 'plush' ? 0x72b8ff : skin === 'glass' ? 0x7ce8ff : 0xffd359;
       this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 0.6, 0)), burstColor, 18);
       this.squashTimer = 0.14;
       audio.playLucky6Arm();

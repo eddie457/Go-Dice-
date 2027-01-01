@@ -152,11 +152,11 @@ function makePlushFaceTexture(value: number): {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Cozy marshmallow-peach plush fleece base
-  const bg = ctx.createRadialGradient(size * 0.45, size * 0.4, 16, size * 0.5, size * 0.5, size * 0.74);
-  bg.addColorStop(0, '#fff5eb');
-  bg.addColorStop(0.68, '#f6d8c4');
-  bg.addColorStop(1, '#e2b59b');
+  // Classic retro American sky-blue fuzzy dice plush base
+  const bg = ctx.createRadialGradient(size * 0.44, size * 0.38, 12, size * 0.5, size * 0.5, size * 0.74);
+  bg.addColorStop(0, '#72b8ff');
+  bg.addColorStop(0.58, '#4a90df');
+  bg.addColorStop(1, '#2d63ad');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
@@ -164,110 +164,99 @@ function makePlushFaceTexture(value: number): {
   bumpCanvas.width = size;
   bumpCanvas.height = size;
   const bctx = bumpCanvas.getContext('2d')!;
-  bctx.fillStyle = '#969696';
+  bctx.fillStyle = '#888888';
   bctx.fillRect(0, 0, size, size);
 
-  // Deterministic fuzzy micro-fibers across both color and bump maps
-  let seed = value * 997 + 41;
+  // Dense shaggy directional fur strands across the base core
+  let seed = value * 1301 + 73;
   const nextRand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 820; i++) {
+  for (let i = 0; i < 1400; i++) {
     const x = nextRand() * size;
     const y = nextRand() * size;
-    const len = 5 + nextRand() * 9;
-    const ang = nextRand() * Math.PI * 2;
+    const len = 7 + nextRand() * 14;
+    const ang = -0.55 + (nextRand() - 0.5) * 1.4;
     const x2 = x + Math.cos(ang) * len;
     const y2 = y + Math.sin(ang) * len;
 
-    ctx.strokeStyle = i % 3 === 0
-      ? 'rgba(255, 250, 244, 0.55)'
-      : i % 3 === 1
-        ? 'rgba(196, 134, 102, 0.28)'
-        : 'rgba(244, 184, 162, 0.36)';
-    ctx.lineWidth = 1.6 + nextRand() * 1.4;
+    const r = nextRand();
+    ctx.strokeStyle =
+      r < 0.34
+        ? 'rgba(176, 224, 255, 0.52)'
+        : r < 0.68
+          ? 'rgba(72, 146, 228, 0.48)'
+          : 'rgba(26, 62, 118, 0.38)';
+    ctx.lineWidth = 1.6 + nextRand() * 1.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x2, y2);
     ctx.stroke();
 
-    bctx.strokeStyle = i % 2 === 0 ? '#dfdfdf' : '#585858';
-    bctx.lineWidth = 2.1;
+    bctx.strokeStyle = r < 0.5 ? '#ebebeb' : '#4a4a4a';
+    bctx.lineWidth = 2.0;
     bctx.beginPath();
     bctx.moveTo(x, y);
     bctx.lineTo(x2, y2);
     bctx.stroke();
   }
 
-  // Hand-stitched plush seam border
-  const pad = 20;
-  ctx.save();
-  ctx.strokeStyle = 'rgba(176, 108, 76, 0.72)';
-  ctx.lineWidth = 4.5;
-  ctx.lineCap = 'round';
-  ctx.setLineDash([12, 9]);
-  ctx.beginPath();
-  ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 34);
-  ctx.stroke();
-  ctx.restore();
-
-  // Embroidered cozy yarn pips
+  // Deep velvety black felt pips nestled inside the shaggy blue fur
   const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
   const pipRadius = value === 1 ? 35 : 22;
-  const isBerry = value === 1 || value === 4;
 
   for (const [nx, ny] of pips) {
     const cx = nx * size;
     const cy = ny * size;
 
-    // Soft stitched halo under yarn button
-    ctx.fillStyle = 'rgba(128, 74, 52, 0.24)';
+    // Soft dark fur cavity shadow around each felt dot
+    const cav = ctx.createRadialGradient(cx, cy, pipRadius * 0.7, cx, cy, pipRadius + 9);
+    cav.addColorStop(0, 'rgba(12, 28, 56, 0.78)');
+    cav.addColorStop(1, 'rgba(12, 28, 56, 0)');
+    ctx.fillStyle = cav;
     ctx.beginPath();
-    ctx.arc(cx, cy + 3, pipRadius + 4, 0, Math.PI * 2);
+    ctx.arc(cx, cy, pipRadius + 9, 0, Math.PI * 2);
     ctx.fill();
 
+    // Matte black felt dot
     const pGrad = ctx.createRadialGradient(
-      cx - pipRadius * 0.25,
-      cy - pipRadius * 0.25,
-      3,
+      cx - pipRadius * 0.2,
+      cy - pipRadius * 0.2,
+      2,
       cx,
       cy,
       pipRadius
     );
-    if (isBerry) {
-      pGrad.addColorStop(0, '#ff8694');
-      pGrad.addColorStop(0.55, '#e24f62');
-      pGrad.addColorStop(1, '#a6283a');
-    } else {
-      pGrad.addColorStop(0, '#856050');
-      pGrad.addColorStop(0.55, '#593c30');
-      pGrad.addColorStop(1, '#362119');
-    }
+    pGrad.addColorStop(0, '#2c313c');
+    pGrad.addColorStop(0.65, '#12151c');
+    pGrad.addColorStop(1, '#07090d');
     ctx.fillStyle = pGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, pipRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cute stitched cross-thread accent inside each yarn pip
-    ctx.strokeStyle = 'rgba(255, 244, 234, 0.48)';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    const r = pipRadius * 0.36;
-    ctx.beginPath();
-    ctx.moveTo(cx - r, cy - r);
-    ctx.lineTo(cx + r, cy + r);
-    ctx.moveTo(cx + r, cy - r);
-    ctx.lineTo(cx - r, cy + r);
-    ctx.stroke();
+    // Wispy sky-blue fur hairs overlapping the rim of each black felt dot
+    for (let h = 0; h < 22; h++) {
+      const a = (h / 22) * Math.PI * 2 + nextRand() * 0.25;
+      const sx = cx + Math.cos(a) * (pipRadius + 3);
+      const sy = cy + Math.sin(a) * (pipRadius + 3);
+      const ex = cx + Math.cos(a + 0.12) * (pipRadius - 4.5);
+      const ey = cy + Math.sin(a + 0.12) * (pipRadius - 4.5);
+      ctx.strokeStyle = h % 2 === 0 ? 'rgba(148, 206, 255, 0.7)' : 'rgba(66, 134, 214, 0.75)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
 
-    // Raised embroidered puff on bump map
+    // Recessed felt indentation on bump map
     const bGrad = bctx.createRadialGradient(cx, cy, 2, cx, cy, pipRadius);
-    bGrad.addColorStop(0, '#ffffff');
-    bGrad.addColorStop(0.8, '#cccccc');
-    bGrad.addColorStop(1, '#969696');
+    bGrad.addColorStop(0, '#242424');
+    bGrad.addColorStop(1, '#888888');
     bctx.fillStyle = bGrad;
     bctx.beginPath();
     bctx.arc(cx, cy, pipRadius + 2, 0, Math.PI * 2);
@@ -456,9 +445,82 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshSta
   });
 }
 
+function makeFurShellTexture(
+  value: number,
+  layerIndex: number,
+  layerCount: number
+): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  const heightNorm = (layerIndex + 1) / layerCount; // 0..1 from root to tip
+  const pips = PIP_LAYOUTS[value] ?? PIP_LAYOUTS[1];
+  const pipRadius = (value === 1 ? 35 : 22) * (size / 256);
+
+  // Deterministic per-face hair list so every single hair grows continuously from inner shell to outer tip!
+  let seed = value * 4099 + 19;
+  const nextRand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Root layers are darker rich sky-blue; outer tips catch bright sunlit pastel blue
+  const rCol = Math.round(52 + heightNorm * 126);
+  const gCol = Math.round(122 + heightNorm * 102);
+  const bCol = Math.round(206 + heightNorm * 49);
+  const strandRadius = (2.4 - heightNorm * 1.15);
+
+  const totalHairs = 1550;
+  for (let i = 0; i < totalHairs; i++) {
+    const bx = nextRand() * size;
+    const by = nextRand() * size;
+    const maxH = 0.25 + nextRand() * 0.85; // natural uneven shaggy hair length
+    const droopX = (nextRand() - 0.5) * 4.5;
+    const droopY = (nextRand() - 0.35) * 4.5;
+    const shadeJitter = (nextRand() - 0.5) * 26;
+
+    if (heightNorm > maxH) continue;
+
+    const hx = bx + droopX * heightNorm;
+    const hy = by + droopY * heightNorm;
+
+    // Leave clean recessed openings over the black felt dots (with wispy fringe near rim)
+    let insidePip = false;
+    for (const [nx, ny] of pips) {
+      const px = nx * size;
+      const py = ny * size;
+      const d = Math.hypot(hx - px, hy - py);
+      if (d < pipRadius * (0.86 + heightNorm * 0.1)) {
+        insidePip = true;
+        break;
+      }
+    }
+    if (insidePip) continue;
+
+    const cr = Math.max(0, Math.min(255, Math.round(rCol + shadeJitter)));
+    const cg = Math.max(0, Math.min(255, Math.round(gCol + shadeJitter)));
+    const cb = Math.max(0, Math.min(255, Math.round(bCol + shadeJitter * 0.6)));
+    const alpha = Math.max(0.28, 0.92 - heightNorm * 0.42);
+
+    ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(hx, hy, Math.max(0.95, strandRadius), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 2;
+  return tex;
+}
+
 /**
  * Builds extra 3D attachments mounted directly onto the hero dice mesh:
- *  - plushGroup: fluffy plush corner pompoms & soft seam puffs for a pillowy stuffed-toy silhouette
+ *  - plushGroup: 7 concentric Multi-Layer Fur Shells for authentic shaggy American Fuzzy Dice silhouette
  *  - glassGroup: luminous crystal bevel wireframe + floating glowing crystal core inside the glass cube
  */
 export function createDiceSkinAccessories(diceSize: number): {
@@ -466,45 +528,29 @@ export function createDiceSkinAccessories(diceSize: number): {
   glassGroup: THREE.Group;
   glassCore: THREE.Mesh;
 } {
-  const half = diceSize / 2;
-
-  // 1. Plush puffy corner & edge fur puffs
+  // 1. Retro Fuzzy Dice: 7 concentric multi-layer 3D fur shells growing outward from the die
   const plushGroup = new THREE.Group();
-  const puffMat = new THREE.MeshStandardMaterial({
-    color: 0xf7dac6,
-    roughness: 0.96,
-    metalness: 0.0,
-  });
-  const cornerGeo = new THREE.SphereGeometry(0.19, 10, 10);
-  const edgeGeo = new THREE.SphereGeometry(0.135, 8, 8);
+  const order = [3, 4, 6, 1, 5, 2];
+  const shellCount = 7;
 
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const puff = new THREE.Mesh(cornerGeo, puffMat);
-        puff.position.set(sx * (half - 0.03), sy * (half - 0.03), sz * (half - 0.03));
-        puff.castShadow = true;
-        plushGroup.add(puff);
-      }
-    }
-  }
-  const edgeOffsets = [-0.36, 0, 0.36];
-  for (const a of [-1, 1]) {
-    for (const b of [-1, 1]) {
-      for (const t of edgeOffsets) {
-        const px = new THREE.Mesh(edgeGeo, puffMat);
-        px.position.set(t, a * (half - 0.02), b * (half - 0.02));
-        plushGroup.add(px);
-
-        const py = new THREE.Mesh(edgeGeo, puffMat);
-        py.position.set(a * (half - 0.02), t, b * (half - 0.02));
-        plushGroup.add(py);
-
-        const pz = new THREE.Mesh(edgeGeo, puffMat);
-        pz.position.set(a * (half - 0.02), b * (half - 0.02), t);
-        plushGroup.add(pz);
-      }
-    }
+  for (let layer = 0; layer < shellCount; layer++) {
+    const heightNorm = (layer + 1) / shellCount;
+    const shellSize = diceSize * (1 + 0.018 + heightNorm * 0.115);
+    const shellGeo = new THREE.BoxGeometry(shellSize, shellSize, shellSize);
+    const shellMats = order.map((faceVal) => {
+      const map = makeFurShellTexture(faceVal, layer, shellCount);
+      return new THREE.MeshStandardMaterial({
+        map,
+        transparent: true,
+        alphaTest: 0.12,
+        depthWrite: false,
+        roughness: 0.96,
+        metalness: 0.0,
+      });
+    });
+    const shellMesh = new THREE.Mesh(shellGeo, shellMats);
+    shellMesh.renderOrder = 3 + layer;
+    plushGroup.add(shellMesh);
   }
   plushGroup.visible = false;
 

@@ -9,6 +9,8 @@ const PIP_COORDS: Record<number, Array<[number, number]>> = {
   6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
 };
 
+let svgGradUid = 0;
+
 export function renderDiceSvg(
   value: number,
   highlight = false,
@@ -20,22 +22,28 @@ export function renderDiceSvg(
   const r = clamped === 1 ? 14 : 9.2;
 
   if (skin === 'plush') {
-    const bg = highlight ? '#ffefd4' : '#f9dfd0';
-    const stroke = highlight ? '#e09b24' : '#c98e6b';
-    const fill = isAccent ? '#df4e63' : '#573a2e';
+    const gid = `fuzzyGrad_${++svgGradUid}`;
+    const bg = highlight ? '#84c5ff' : '#58a0ee';
+    const stroke = highlight ? '#f0b429' : '#8fd0ff';
     const circles = pips
       .map(
         ([cx, cy]) => `
-        <circle cx="${cx}" cy="${cy + 1.4}" r="${r + 1.4}" fill="rgba(125,74,52,0.22)" />
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" />
-        <path d="M${cx - r * 0.35},${cy - r * 0.35} L${cx + r * 0.35},${cy + r * 0.35} M${cx + r * 0.35},${cy - r * 0.35} L${cx - r * 0.35},${cy + r * 0.35}" stroke="rgba(255,244,234,0.48)" stroke-width="2" stroke-linecap="round" />`
+        <circle cx="${cx}" cy="${cy}" r="${r + 2.2}" fill="rgba(16,44,92,0.52)" />
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="#141821" />`
       )
       .join('');
 
     return `
       <svg viewBox="0 0 100 100" class="die-face-svg" aria-hidden="true">
-        <rect x="4" y="4" width="92" height="92" rx="26" fill="${bg}" stroke="${stroke}" stroke-width="5" />
-        <rect x="11" y="11" width="78" height="78" rx="20" fill="none" stroke="rgba(176,108,76,0.68)" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round" />
+        <defs>
+          <radialGradient id="${gid}" cx="40%" cy="35%" r="72%">
+            <stop offset="0%" stop-color="#9ad0ff" />
+            <stop offset="60%" stop-color="${bg}" />
+            <stop offset="100%" stop-color="#2f69b8" />
+          </radialGradient>
+        </defs>
+        <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${gid})" stroke="${stroke}" stroke-width="4.5" stroke-dasharray="5 2.5" stroke-linecap="round" />
+        <path d="M16,22 L24,18 M74,16 L84,20 M14,52 L22,48 M78,56 L86,52 M22,82 L30,78 M68,84 L78,80 M44,16 L54,14 M46,86 L56,84" stroke="rgba(210,238,255,0.6)" stroke-width="2.4" stroke-linecap="round" />
         ${circles}
       </svg>
     `;
