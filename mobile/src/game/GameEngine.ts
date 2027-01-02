@@ -442,7 +442,7 @@ export class GameEngine {
     this.slimeAccessoryGroup.visible = skin === 'slime';
 
     if (withFx) {
-      const burstColor = skin === 'slime' ? 0x4ade80 : 0xffd359;
+      const burstColor = skin === 'slime' ? 0x38bdf8 : 0xffd359;
       this.spawnBurst(this.diceGroup.position.clone().add(new THREE.Vector3(0, 0.6, 0)), burstColor, 18);
       this.squashTimer = 0.14;
       audio.playLucky6Arm();
@@ -885,96 +885,6 @@ export class GameEngine {
       return;
     }
 
-    // 1b. Solid Chest interaction: chests can NEVER be rolled over (always bounce back!)
-    // Requires BOTH guarding monster(s) defeated AND top-face pip condition satisfied!
-    for (const chest of this.world.chests) {
-      if (
-        chest.def.x === tx &&
-        chest.def.z === tz &&
-        Math.abs(chest.def.y - ty) < 0.5
-      ) {
-        const req = chest.def.requirement;
-        const condText = req.op === '==' ? `= ${req.value}` : `≥ ${req.value}`;
-
-        if (!chest.opened && chest.locked) {
-          this.bumpAnim = {
-            origin: this.diceGroup.position.clone(),
-            dir: new THREE.Vector3(dx, 0, dz),
-            elapsed: 0,
-            duration: 0.24,
-            pushDist: 0.56,
-            bounceHeight: 0.44,
-          };
-          chest.shakeTimer = 0.42;
-          audio.playChestLocked();
-          void haptics.medium();
-          this.showToast(
-            `🔒 寶箱封印中！先擊敗【${chest.guardLabel}】（開箱條件：頂面 ${condText}）`
-          );
-          return;
-        }
-        if (!chest.opened && !chest.locked) {
-          const faceOk =
-            req.op === '==' ? this.faces.top === req.value : this.faces.top >= req.value;
-          if (!faceOk) {
-            this.bumpAnim = {
-              origin: this.diceGroup.position.clone(),
-              dir: new THREE.Vector3(dx, 0, dz),
-              elapsed: 0,
-              duration: 0.24,
-              pushDist: 0.56,
-              bounceHeight: 0.44,
-            };
-            chest.shakeTimer = 0.42;
-            audio.playChestLocked();
-            void haptics.medium();
-            this.showToast(`🎲 點數不符！需要頂面 ${condText}（目前為 ${this.faces.top}）`);
-            return;
-          }
-
-          this.bumpAnim = {
-            origin: this.diceGroup.position.clone(),
-            dir: new THREE.Vector3(dx, 0, dz),
-            elapsed: 0,
-            duration: 0.2,
-            pushDist: 0.42,
-            bounceHeight: 0.22,
-          };
-          chest.opened = true;
-          chest.badgeSprite.visible = false;
-          chest.lockRing.visible = false;
-          this.inventory[chest.def.item]++;
-          audio.playChestOpen();
-          void haptics.success();
-          const label =
-            chest.def.item === 'heal'
-              ? `回復藥水 (+${POTION_HEAL} HP)`
-              : chest.def.item === 'lucky6'
-                ? '幸運六面 (必出 6 暴擊)'
-                : '鐵壁護盾 (2 回合免傷)';
-          this.showToast(`✨ 開啟寶箱！獲得【${label}】`);
-          this.spawnBurst(
-            chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
-            0xffd359,
-            18
-          );
-          this.emitHud();
-          return;
-        }
-        // Already opened chest stays a solid prop so the dice never crushes it
-        this.bumpAnim = {
-          origin: this.diceGroup.position.clone(),
-          dir: new THREE.Vector3(dx, 0, dz),
-          elapsed: 0,
-          duration: 0.18,
-          pushDist: 0.34,
-          bounceHeight: 0.16,
-        };
-        void haptics.light();
-        return;
-      }
-    }
-
     // 2. Otherwise check static island tile at matching elevation (not blocked by a prop)
     let canMove = false;
     let landingY = ty;
@@ -1258,6 +1168,7 @@ export class GameEngine {
   }
 
   private finishRoll(anim: RollAnim): void {
+    const prevFaces = { ...this.faces };
     this.gridPos.copy(anim.targetGrid);
     this.ridingPlatform = anim.targetPlatform;
     if (!anim.targetPlatform) {
@@ -1282,11 +1193,11 @@ export class GameEngine {
       6
     );
 
-    this.checkTileInteractions();
+    this.checkTileInteractions(prevFaces, anim.startQuat);
     this.emitHud();
 
-    // Consume buffered input if no battle or modal interrupted
-    if (this.bufferedDir && this.screen === 'playing' && !this.activeBattle) {
+    // Consume buffered input if no battle, recoil rebound, or modal interrupted
+    if (this.bufferedDir && this.screen === 'playing' && !this.activeBattle && !this.recoilAnim) {
       const [bdx, bdz] = this.bufferedDir;
       this.bufferedDir = null;
       this.requestRoll(bdx, bdz);
@@ -1295,14 +1206,91 @@ export class GameEngine {
     }
   }
 
-  private checkTileInteractions(): void {
+  private checkTileInteractions(
+    prevFaces?: DiceFaceState,
+    prevQuat?: THREE.Quaternion
+  ): void {
     if (!this.world || this.screen !== 'playing') return;
 
     const gx = Math.round(this.gridPos.x);
     const gy = Math.round(this.gridPos.y);
     const gz = Math.round(this.gridPos.z);
 
-    // Chests are solid obstacles handled in requestRoll (locked -> bounce; unlocked -> knock open)
+    // 1. Chest interaction: rolls onto the chest and checks BOTH monster seal AND rolled-onto top face!
+    // If either condition is unmet, bounces the dice back to the previous tile cleanly.
+    for (const chest of this.world.chests) {
+      if (
+        !chest.opened &&
+        chest.def.x === gx &&
+        chest.def.z === gz &&
+        Math.abs(chest.def.y - gy) < 0.5
+      ) {
+        const req = chest.def.requirement;
+        const condText = req.op === '==' ? `= ${req.value}` : `≥ ${req.value}`;
+        const rolledTop = this.faces.top;
+        const faceOk = req.op === '==' ? rolledTop === req.value : rolledTop >= req.value;
+
+        if (chest.locked || !faceOk) {
+          chest.shakeTimer = 0.42;
+          audio.playChestLocked();
+          void haptics.medium();
+
+          // Rebound back to previous tile and restore pre-roll face so dice never stays on a locked chest
+          const safeBack = this.preBattleGrid.clone();
+          this.lastSafeGrid.copy(safeBack);
+          const curPos = this.diceGroup.position.clone();
+          const destPos = new THREE.Vector3(
+            safeBack.x * TILE_SIZE,
+            safeBack.y * TILE_SIZE + DICE_HALF,
+            safeBack.z * TILE_SIZE
+          );
+          if (prevFaces) {
+            this.faces = { ...prevFaces };
+          }
+          const restoreQuat = prevQuat ? prevQuat.clone() : this.diceMesh.quaternion.clone();
+          this.recoilAnim = {
+            mode: 'knockback',
+            startPos: curPos,
+            endPos: destPos,
+            targetGrid: safeBack,
+            startQuat: this.diceMesh.quaternion.clone(),
+            endQuat: this.snapQuaternion(restoreQuat),
+            peakHeight: 1.55,
+            elapsed: 0,
+            duration: 0.3,
+          };
+
+          if (chest.locked) {
+            this.showToast(
+              `🔒 寶箱封印中！先擊敗【${chest.guardLabel}】（開箱條件：頂面 ${condText}）`
+            );
+          } else {
+            this.showToast(`🎲 點數不符！翻過去為 ${rolledTop} 點，需要 ${condText}`);
+          }
+          return;
+        }
+
+        // Both monster defeated AND rolled top face matches requirement -> Open chest!
+        chest.opened = true;
+        chest.badgeSprite.visible = false;
+        chest.lockRing.visible = false;
+        this.inventory[chest.def.item]++;
+        audio.playChestOpen();
+        void haptics.success();
+        const label =
+          chest.def.item === 'heal'
+            ? `回復藥水 (+${POTION_HEAL} HP)`
+            : chest.def.item === 'lucky6'
+              ? '幸運六面 (必出 6 暴擊)'
+              : '鐵壁護盾 (2 回合免傷)';
+        this.showToast(`✨ 開啟寶箱！獲得【${label}】`);
+        this.spawnBurst(
+          chest.group.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
+          0xffd359,
+          18
+        );
+      }
+    }
 
     // 2. Monster encounter (supports 1x1 and 2x2 Boss footprints) -> Start Battle!
     for (const mons of this.world.monsters) {
@@ -1724,7 +1712,7 @@ export class GameEngine {
       {
         done: chestDone,
         title: '步驟 4/4 · 解封與控骰開箱',
-        instruction: '擊敗怪物解封後，翻出頂面 ≥ 4 撞擊左側寶箱即可開啟（條件不符會彈開）',
+        instruction: '擊敗怪物解封後，翻出頂面 ≥ 4 翻上左側寶箱即可開啟（條件不符會彈回！）',
       },
     ];
 
@@ -2564,7 +2552,7 @@ export class GameEngine {
         this.camShakeIntensity = 0.56;
         void haptics.heavy();
         const burstOrigin = d.origin.clone().add(new THREE.Vector3(0, 0.5, 0));
-        const skinColor = this.diceSkin === 'slime' ? 0x4ade80 : 0xfbf7ee;
+        const skinColor = this.diceSkin === 'slime' ? 0x38bdf8 : 0xfbf7ee;
         this.spawnBurst(burstOrigin, 0xff3b2f, 28);
         this.spawnBurst(burstOrigin, skinColor, 24);
         this.spawnBurst(burstOrigin, 0x242834, 14);
@@ -2715,7 +2703,7 @@ export class GameEngine {
       }
     } else if (this.diceSkin === 'slime') {
       for (const m of this.diceMaterials) {
-        m.emissive.setHex(0x16a34a);
+        m.emissive.setHex(0x0284c7);
         m.emissiveIntensity = 0.14;
       }
     } else {

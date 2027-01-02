@@ -31,13 +31,13 @@ export function renderDiceSvg(
     const glossId = `dsGloss_${uid}`;
     const pipId = `dsPip_${uid}`;
     const rimId = `dsRim_${uid}`;
-    const stroke = highlight ? '#f0b429' : '#1b8a4b';
+    const stroke = highlight ? '#f0b429' : '#1875c7';
 
-    // Deep dark-ruby & deep forest-obsidian recessed pips for crisp contrast on emerald jelly
-    const deepStop = isAccent ? '#330308' : '#03140b';
-    const midStop = isAccent ? '#961020' : '#0b2f1c';
-    const lightStop = isAccent ? '#db273a' : '#195735';
-    const arcTint = isAccent ? 'rgba(255,204,210,0.62)' : 'rgba(187,247,208,0.58)';
+    // Deep dark-ruby & deep midnight-navy recessed pips for crisp contrast on blue slime jelly
+    const deepStop = isAccent ? '#330308' : '#030a1c';
+    const midStop = isAccent ? '#961020' : '#0a1e47';
+    const lightStop = isAccent ? '#db273a' : '#183d82';
+    const arcTint = isAccent ? 'rgba(255,204,212,0.62)' : 'rgba(186,232,255,0.6)';
 
     const circles = pips
       .map(([cx, cy]) => {
@@ -47,9 +47,9 @@ export function renderDiceSvg(
         const ax2 = (cx + r * 0.16).toFixed(2);
         const ay2 = (cy + r * 0.7).toFixed(2);
         return `
-          <circle cx="${cx}" cy="${cy}" r="${(r + 1.4).toFixed(2)}" fill="rgba(220,255,232,0.55)" />
+          <circle cx="${cx}" cy="${cy}" r="${(r + 1.4).toFixed(2)}" fill="rgba(224,248,255,0.58)" />
           <circle cx="${cx}" cy="${cy}" r="${(r + 0.85).toFixed(2)}" fill="url(#${rimId})" />
-          <circle cx="${cx}" cy="${cy}" r="${r.toFixed(2)}" fill="url(#${pipId})" stroke="rgba(4,28,14,0.48)" stroke-width="1" />
+          <circle cx="${cx}" cy="${cy}" r="${r.toFixed(2)}" fill="url(#${pipId})" stroke="rgba(4,18,46,0.5)" stroke-width="1" />
           <path d="M ${ax1} ${ay1} A ${arcR} ${arcR} 0 0 1 ${ax2} ${ay2}" fill="none" stroke="${arcTint}" stroke-width="1.5" stroke-linecap="round" />`;
       })
       .join('');
@@ -58,18 +58,18 @@ export function renderDiceSvg(
       <svg viewBox="0 0 100 100" class="die-face-svg" aria-hidden="true">
         <defs>
           <radialGradient id="${bgId}" cx="38%" cy="32%" r="76%">
-            <stop offset="0%" stop-color="${highlight ? '#c8ffdc' : '#a8ffc6'}" />
-            <stop offset="54%" stop-color="${highlight ? '#64e898' : '#45dc81'}" />
-            <stop offset="100%" stop-color="#19914e" />
+            <stop offset="0%" stop-color="${highlight ? '#d6f7ff' : '#c2f3ff'}" />
+            <stop offset="54%" stop-color="${highlight ? '#66d0ff' : '#45c0ff'}" />
+            <stop offset="100%" stop-color="#1976d2" />
           </radialGradient>
           <linearGradient id="${glossId}" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="rgba(255,255,255,0.68)" />
+            <stop offset="0%" stop-color="rgba(255,255,255,0.72)" />
             <stop offset="100%" stop-color="rgba(255,255,255,0)" />
           </linearGradient>
           <linearGradient id="${rimId}" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="rgba(6,52,26,0.48)" />
+            <stop offset="0%" stop-color="rgba(6,34,82,0.5)" />
             <stop offset="48%" stop-color="rgba(255,255,255,0)" />
-            <stop offset="100%" stop-color="rgba(220,255,232,0.88)" />
+            <stop offset="100%" stop-color="rgba(224,248,255,0.9)" />
           </linearGradient>
           <radialGradient id="${pipId}" cx="66%" cy="68%" r="78%" fx="68%" fy="70%">
             <stop offset="0%" stop-color="${lightStop}" />
@@ -79,11 +79,11 @@ export function renderDiceSvg(
         </defs>
         <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${bgId})" fill-opacity="0.92" stroke="${stroke}" stroke-width="4.2" />
         <ellipse cx="26" cy="18" rx="15" ry="6.5" transform="rotate(-18 26 18)" fill="url(#${glossId})" />
-        <circle cx="80" cy="19" r="4.2" fill="rgba(230,255,238,0.48)" />
-        <circle cx="79" cy="18" r="1.4" fill="rgba(255,255,255,0.82)" />
-        <circle cx="19" cy="79" r="3.4" fill="rgba(230,255,238,0.42)" />
-        <circle cx="84" cy="74" r="2.5" fill="rgba(230,255,238,0.38)" />
-        <rect x="9" y="9" width="82" height="82" rx="17" fill="none" stroke="rgba(220,255,232,0.68)" stroke-width="1.8" />
+        <circle cx="80" cy="19" r="4.2" fill="rgba(232,250,255,0.52)" />
+        <circle cx="79" cy="18" r="1.4" fill="rgba(255,255,255,0.85)" />
+        <circle cx="19" cy="79" r="3.4" fill="rgba(232,250,255,0.45)" />
+        <circle cx="84" cy="74" r="2.5" fill="rgba(232,250,255,0.4)" />
+        <rect x="9" y="9" width="82" height="82" rx="17" fill="none" stroke="rgba(224,248,255,0.72)" stroke-width="1.8" />
         ${circles}
       </svg>
     `;

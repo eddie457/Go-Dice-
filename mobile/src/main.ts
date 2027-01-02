@@ -45,8 +45,8 @@ const DICE_SKINS: DiceSkinMeta[] = [
     id: 'slime',
     name: '果凍史萊姆骰',
     tag: '史萊姆',
-    desc: '半透明翠綠史萊姆果凍骰身、浮動小氣泡核心與深色立體凹點',
-    accent: '#22c55e',
+    desc: '半透明水藍史萊姆果凍骰身、浮動小氣泡核心與深色立體凹點',
+    accent: '#2394e6',
   },
 ];
 

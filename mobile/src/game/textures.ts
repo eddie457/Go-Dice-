@@ -326,7 +326,7 @@ function makeSlimeFaceTexture(value: number): {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Juicy semi-translucent emerald slime jelly base (richer & less overly transparent!)
+  // Juicy semi-translucent aqua-blue slime jelly base (richer & not overly transparent)
   const bg = ctx.createRadialGradient(
     size * 0.4,
     size * 0.34,
@@ -335,10 +335,10 @@ function makeSlimeFaceTexture(value: number): {
     size * 0.5,
     size * 0.76
   );
-  bg.addColorStop(0, '#b2ffc9');
-  bg.addColorStop(0.42, '#53e389');
-  bg.addColorStop(0.8, '#24ab5c');
-  bg.addColorStop(1, '#157a42');
+  bg.addColorStop(0, '#c2f3ff');
+  bg.addColorStop(0.42, '#4cc4ff');
+  bg.addColorStop(0.8, '#1d82e0');
+  bg.addColorStop(1, '#1253a8');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
@@ -347,8 +347,8 @@ function makeSlimeFaceTexture(value: number): {
   ctx.translate(size * 0.25, size * 0.16);
   ctx.rotate(-0.32);
   const sheen = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 0.19);
-  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.56)');
-  sheen.addColorStop(0.65, 'rgba(220, 255, 232, 0.22)');
+  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.58)');
+  sheen.addColorStop(0.65, 'rgba(220, 246, 255, 0.24)');
   sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = sheen;
   ctx.beginPath();
@@ -371,15 +371,15 @@ function makeSlimeFaceTexture(value: number): {
     const cx = bx * size;
     const cy = by * size;
     const bGrad = ctx.createRadialGradient(cx - br * 0.3, cy - br * 0.3, 1, cx, cy, br);
-    bGrad.addColorStop(0, 'rgba(240, 255, 245, 0.52)');
-    bGrad.addColorStop(0.7, 'rgba(180, 255, 208, 0.22)');
-    bGrad.addColorStop(1, 'rgba(16, 110, 56, 0.22)');
+    bGrad.addColorStop(0, 'rgba(240, 252, 255, 0.56)');
+    bGrad.addColorStop(0.7, 'rgba(182, 236, 255, 0.24)');
+    bGrad.addColorStop(1, 'rgba(14, 72, 148, 0.22)');
     ctx.fillStyle = bGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, br, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
     ctx.beginPath();
     ctx.arc(cx - br * 0.32, cy - br * 0.32, br * 0.26, 0, Math.PI * 2);
     ctx.fill();
@@ -387,13 +387,13 @@ function makeSlimeFaceTexture(value: number): {
 
   // Soft glossy rounded jelly bevel frame
   const pad = 22;
-  ctx.strokeStyle = 'rgba(218, 255, 230, 0.74)';
+  ctx.strokeStyle = 'rgba(220, 248, 255, 0.78)';
   ctx.lineWidth = 5.5;
   ctx.beginPath();
   ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 42);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(10, 74, 38, 0.3)';
+  ctx.strokeStyle = 'rgba(10, 52, 112, 0.32)';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.roundRect(pad + 6, pad + 6, size - (pad + 6) * 2, size - (pad + 6) * 2, 36);
@@ -403,27 +403,27 @@ function makeSlimeFaceTexture(value: number): {
   const pipRadius = value === 1 ? 50 : 30;
   const isRuby = value === 1 || value === 4;
 
-  // Deep dark recessed pips for ultra-crisp legibility on emerald slime jelly
+  // Deep dark recessed pips for crisp legibility on aqua-blue slime jelly
   const palette = isRuby
     ? {
-        rimLight: 'rgba(224, 255, 234, 0.88)',
-        rimDark: 'rgba(8, 56, 28, 0.46)',
+        rimLight: 'rgba(226, 248, 255, 0.9)',
+        rimDark: 'rgba(8, 38, 92, 0.48)',
         deepWall: '#330308',
         midFill: '#961020',
         floorBounce: '#db273a',
-        crescent: 'rgba(255, 206, 212, 0.6)',
+        crescent: 'rgba(255, 206, 214, 0.62)',
       }
     : {
-        rimLight: 'rgba(224, 255, 234, 0.88)',
-        rimDark: 'rgba(6, 48, 24, 0.48)',
-        deepWall: '#03140b',
-        midFill: '#0b2f1c',
-        floorBounce: '#195735',
-        crescent: 'rgba(187, 247, 208, 0.54)',
+        rimLight: 'rgba(226, 248, 255, 0.9)',
+        rimDark: 'rgba(6, 28, 72, 0.5)',
+        deepWall: '#030a1c',
+        midFill: '#0a1e47',
+        floorBounce: '#183d82',
+        crescent: 'rgba(186, 232, 255, 0.56)',
       };
 
   for (const [nx, ny] of pips) {
-    ctx.fillStyle = 'rgba(220, 255, 232, 0.45)';
+    ctx.fillStyle = 'rgba(224, 248, 255, 0.46)';
     ctx.beginPath();
     ctx.arc(nx * size, ny * size, pipRadius * 1.13, 0, Math.PI * 2);
     ctx.fill();
@@ -465,7 +465,7 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshPhy
         clearcoatRoughness: 0.06,
         transparent: true,
         opacity: 0.82,
-        emissive: new THREE.Color(0x16a34a),
+        emissive: new THREE.Color(0x0284c7),
         emissiveIntensity: 0.14,
       });
     }
@@ -485,7 +485,7 @@ export function createDiceMaterials(skin: DiceSkinId = 'classic'): THREE.MeshPhy
 
 /**
  * Builds extra 3D attachments mounted inside the hero dice mesh:
- *  - slimeGroup: cute glowing emerald slime nucleus + floating jelly bubbles inside the semi-translucent slime cube
+ *  - slimeGroup: cute glowing blue slime nucleus + floating jelly bubbles inside the semi-translucent blue slime cube
  */
 export function createDiceSkinAccessories(_diceSize: number): {
   slimeGroup: THREE.Group;
@@ -493,13 +493,13 @@ export function createDiceSkinAccessories(_diceSize: number): {
 } {
   const slimeGroup = new THREE.Group();
 
-  // Soft glowing jelly slime nucleus floating at the heart of the die
+  // Soft glowing blue jelly slime nucleus floating at the heart of the die
   const slimeCore = new THREE.Mesh(
     new THREE.SphereGeometry(0.32, 16, 12),
     new THREE.MeshPhysicalMaterial({
-      color: 0x86efac,
-      emissive: 0x22c55e,
-      emissiveIntensity: 0.85,
+      color: 0x93e2ff,
+      emissive: 0x2596f3,
+      emissiveIntensity: 0.88,
       roughness: 0.12,
       metalness: 0.05,
       clearcoat: 1.0,
@@ -510,14 +510,14 @@ export function createDiceSkinAccessories(_diceSize: number): {
   slimeCore.renderOrder = 1;
   slimeGroup.add(slimeCore);
 
-  // Floating translucent jelly air bubbles orbiting gently inside the slime body
+  // Floating translucent aqua jelly air bubbles orbiting gently inside the slime body
   const bubbleMat = new THREE.MeshStandardMaterial({
-    color: 0xe6ffef,
-    emissive: 0x4ade80,
+    color: 0xe6f9ff,
+    emissive: 0x38bdf8,
     emissiveIntensity: 0.45,
     roughness: 0.1,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.78,
   });
   const bubbleSpecs: Array<[number, number, number, number]> = [
     [0.34, 0.24, 0.2, 0.095],

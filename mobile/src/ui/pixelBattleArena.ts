@@ -611,13 +611,13 @@ export class PixelBattleArena {
       const heroSprite = isSlime ? HERO_SLIME : HERO_CLASSIC;
       const heroPal: Record<string, string> = isSlime
         ? {
-            b: '#0c3b20',
-            W: '#e8fff0',
-            C: '#9effbe',
-            c: '#42db7f',
-            d: '#1b8f4e',
-            B: '#03140b',
-            S: '#144d2d',
+            b: '#0c2f5c',
+            W: '#edfaff',
+            C: '#9ee8ff',
+            c: '#45bfff',
+            d: '#1b78cc',
+            B: '#030a1c',
+            S: '#15387a',
             r: '#3d040a',
             R: '#c91c2e',
           }
