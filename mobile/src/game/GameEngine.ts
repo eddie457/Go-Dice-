@@ -502,7 +502,25 @@ export class GameEngine {
     withWarpIn = false,
     preserveLives = false
   ): void {
+    const prevWorld = this.currentLevel?.world ?? -1;
     const def = LEVELS.find((l) => l.id === levelId) ?? LEVELS[0];
+    const sameWorldCarryOver =
+      carryOver &&
+      !preserveLives &&
+      !def.isTutorial &&
+      targetScreen === 'playing' &&
+      prevWorld === def.world &&
+      def.world > 0;
+    const hadCurseBeforeLoad = this.cursedNextRoll;
+    const clearedCurseOnNewWorld =
+      hadCurseBeforeLoad &&
+      carryOver &&
+      !preserveLives &&
+      !def.isTutorial &&
+      targetScreen === 'playing' &&
+      prevWorld > 0 &&
+      prevWorld !== def.world;
+
     this.currentLevel = def;
     this.screen = targetScreen;
 
@@ -559,7 +577,11 @@ export class GameEngine {
     }
     this.steps = 0;
     this.trapCooldown = 0;
-    this.cursedNextRoll = false;
+    // Curse debuff persists across consecutive sub-stages in the same world (e.g. 1-1 -> 1-2 -> 1-3)
+    // and resets when entering a new world, restarting a stage, or returning to menu
+    if (!sameWorldCarryOver) {
+      this.cursedNextRoll = false;
+    }
     this.curseParticleTimer = 0;
     this.resultStars = 0;
     this.isFinalVictory = false;
@@ -625,10 +647,15 @@ export class GameEngine {
       } else if (def.isTutorial) {
         this.showToast('歡迎來到新手教學島！可隨時點上方跳過');
       } else if (carryOver) {
+        const curseSuffix = this.cursedNextRoll
+          ? '（🔮 厄運延續至下場戰鬥）'
+          : clearedCurseOnNewWorld
+            ? '（✨ 踏入新世界，厄運解除）'
+            : '';
         if (campfireHealed > 0) {
-          this.showToast(`營火小歇 HP +${campfireHealed}！進入 ${def.stageCode} · ${def.name}`);
+          this.showToast(`營火小歇 HP +${campfireHealed}！進入 ${def.stageCode} · ${def.name}${curseSuffix}`);
         } else {
-          this.showToast(`延續道具進入 ${def.stageCode} · ${def.name}`);
+          this.showToast(`延續狀態進入 ${def.stageCode} · ${def.name}${curseSuffix}`);
         }
       } else {
         this.showToast(`${def.stageCode} · ${def.name}`);

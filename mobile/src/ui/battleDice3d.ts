@@ -37,8 +37,6 @@ export class BattleDice3D {
   private camera: THREE.PerspectiveCamera;
   private diceGroup: THREE.Group;
   private diceMesh: THREE.Mesh;
-  private outlineMesh: THREE.Mesh;
-  private outlineMat: THREE.MeshBasicMaterial;
   private slimeGroup: THREE.Group;
   private slimeCore: THREE.Mesh;
   private materials: THREE.MeshPhysicalMaterial[] = [];
@@ -101,18 +99,6 @@ export class BattleDice3D {
     this.diceMesh.renderOrder = 2;
     this.diceGroup.add(this.diceMesh);
 
-    // Inverted-hull dark outline shell: depth-culled behind front faces, draws a crisp rounded dark rim at every angle
-    this.outlineMat = new THREE.MeshBasicMaterial({
-      color: 0x1b2432,
-      side: THREE.BackSide,
-      depthTest: true,
-      depthWrite: false,
-    });
-    this.outlineMesh = new THREE.Mesh(diceGeo, this.outlineMat);
-    this.outlineMesh.scale.setScalar(1.078);
-    this.outlineMesh.renderOrder = 3;
-    this.diceGroup.add(this.outlineMesh);
-
     try {
       const renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
@@ -140,7 +126,7 @@ export class BattleDice3D {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Re-builds the 6 RoundedBox materials & dark outline color for the selected dice skin */
+  /** Re-builds the 6 RoundedBox materials for the selected dice skin */
   setSkin(skin: DiceSkinId): void {
     this.skin = skin;
     this.host.classList.remove('skin-classic', 'skin-slime');
@@ -156,14 +142,11 @@ export class BattleDice3D {
     this.materials = createDiceMaterials(skin);
     if (skin === 'slime') {
       for (const mat of this.materials) {
-        // Keep semi-translucent aqua jelly richness while writing depth so the BackSide dark outline never tints the interior
         mat.opacity = 0.88;
         mat.depthWrite = true;
       }
-      this.outlineMat.color.setHex(0x0f233b);
       this.slimeGroup.visible = true;
     } else {
-      this.outlineMat.color.setHex(0x1b2432);
       this.slimeGroup.visible = false;
     }
 
