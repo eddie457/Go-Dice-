@@ -14,11 +14,13 @@ import { LEVELS, WORLDS } from './game/levels';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/storage';
 import type {
+  BossVariant,
   DiceSkinId,
   GameSettings,
   HudSnapshot,
   ItemType,
   ScreenOrientationMode,
+  WorldNumber,
 } from './types';
 import { BattleDice3D } from './ui/battleDice3d';
 import { renderDiceSvg } from './ui/diceSvg';
@@ -65,7 +67,7 @@ if (Capacitor.isNativePlatform()) {
 let settings: GameSettings = loadSettings();
 let latestHud: HudSnapshot | null = null;
 let battleLock = false;
-let activeWorldTab: 1 | 2 | 3 = 1;
+let activeWorldTab: WorldNumber = 1;
 
 // DOM references
 const appShell = $<HTMLElement>('app');
@@ -212,16 +214,41 @@ function showTeleportFlash(ev: TeleportFlashEvent): void {
   }, 700);
 }
 
+const BOSS_VARIANT_CLASSES = [
+  'variant-golem',
+  'variant-seraph',
+  'variant-dragon',
+  'variant-frost_dragon',
+  'variant-sphinx',
+  'variant-astral_king',
+];
+
+function bossEmblemFor(variant: BossVariant): string {
+  switch (variant) {
+    case 'golem':
+      return '🗿';
+    case 'seraph':
+      return '⚔️';
+    case 'frost_dragon':
+      return '❄️';
+    case 'sphinx':
+      return '☀️';
+    case 'astral_king':
+      return '👑';
+    default:
+      return '🐉';
+  }
+}
+
 function showBossIntro(ev: BossIntroEvent | null): void {
   if (!ev) {
     bossIntroOverlay.classList.add('hidden');
     return;
   }
-  bossIntroOverlay.classList.remove('hidden', 'variant-golem', 'variant-seraph', 'variant-dragon');
+  bossIntroOverlay.classList.remove('hidden', ...BOSS_VARIANT_CLASSES);
   void bossIntroOverlay.offsetWidth;
   bossIntroOverlay.classList.add(`variant-${ev.variant}`);
-  bossIntroEmblem.textContent =
-    ev.variant === 'golem' ? '🗿' : ev.variant === 'seraph' ? '⚔️' : '🐉';
+  bossIntroEmblem.textContent = bossEmblemFor(ev.variant);
   bossIntroTag.textContent = `${ev.stageCode} · WORLD BOSS`;
   bossIntroName.textContent = ev.name;
   bossIntroTitle.textContent = ev.title;
@@ -235,16 +262,10 @@ function showBossVictory(ev: BossVictoryEvent | null): void {
     bossVictoryOverlay.classList.add('hidden');
     return;
   }
-  bossVictoryOverlay.classList.remove(
-    'hidden',
-    'variant-golem',
-    'variant-seraph',
-    'variant-dragon'
-  );
+  bossVictoryOverlay.classList.remove('hidden', ...BOSS_VARIANT_CLASSES);
   void bossVictoryOverlay.offsetWidth;
   bossVictoryOverlay.classList.add(`variant-${ev.variant}`);
-  bossVictoryEmblem.textContent =
-    ev.variant === 'golem' ? '🗿' : ev.variant === 'seraph' ? '⚔️' : '🐉';
+  bossVictoryEmblem.textContent = bossEmblemFor(ev.variant);
   bossVictoryTag.textContent = `${ev.stageCode} · WORLD BOSS DEFEATED`;
   bossVictoryName.textContent = `${ev.name} · 擊破！`;
   bossVictoryTitle.textContent = `${ev.title} 已被徹底擊潰`;
@@ -731,8 +752,8 @@ $('btn-level-tutorial').addEventListener('click', () => {
 
 $('btn-levels').addEventListener('click', () => {
   audio.playClick();
-  if (latestHud && latestHud.worldId >= 1 && latestHud.worldId <= 3) {
-    activeWorldTab = latestHud.worldId as 1 | 2 | 3;
+  if (latestHud && latestHud.worldId >= 1 && latestHud.worldId <= 6) {
+    activeWorldTab = latestHud.worldId as WorldNumber;
   } else {
     activeWorldTab = 1;
   }

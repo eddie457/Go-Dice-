@@ -272,6 +272,176 @@ const MONSTER_SPRITES: Record<string, { rows: string[]; palette: Record<string, 
     ],
     palette: { b: '#2e090d', d: '#7a121d', r: '#961925', R: '#dc3242', Y: '#ffd447' },
   },
+  frost_slime: {
+    rows: [
+      '......WW......',
+      '.....WCCW.....',
+      '....bbbbbb....',
+      '..bbCCCCCCbb..',
+      '.bCCWWWWCCCCb.',
+      '.bCCKCCKCCCCb.',
+      'bCCCCCCCCCCCCb',
+      'bCCCCccccCCCCb',
+      'bccccccccccccb',
+      '.bbbbbbbbbbbb.',
+    ],
+    palette: { b: '#0d365c', c: '#0ea5e9', C: '#67e8f9', W: '#effcff', K: '#0c1829' },
+  },
+  wolf: {
+    rows: [
+      '..bb......bb..',
+      '.bDDb....bDDb.',
+      '.bDDbbbbbbDDb.',
+      'bWWWWWDDDDDDWb',
+      'bWWCKWDDDDDDWb',
+      '.bWWWWDDDDDDb.',
+      '..bbDDDDDDbb..',
+      '...bDD..DDb...',
+      '...bb....bb...',
+    ],
+    palette: { b: '#162c42', D: '#567999', W: '#e0f2fe', C: '#38bdf8', K: '#0d1824' },
+  },
+  yeti: {
+    rows: [
+      '..cc......cc..',
+      '...bbbbbbbb...',
+      '..bWWWWWWWWb..',
+      '.bWWCCCCCCWWb.',
+      'bCWWwwwwwwWWCb',
+      'bCWWwwwwwwWWCb',
+      '.bWWwwwwwwWWb.',
+      '..bbWWbbWWbb..',
+      '..bbbb..bbbb..',
+    ],
+    palette: { b: '#1f364d', W: '#f2faff', w: '#cbe7f8', c: '#0284c7', C: '#38bdf8' },
+  },
+  scorpion: {
+    rows: [
+      '......rr......',
+      '.....rRrb.....',
+      '.......bOb....',
+      '.OO....bOb.OO.',
+      'O..bOOObOb..O.',
+      'OO.bOOOOOb.OO.',
+      '...bOOooOb....',
+      '..b.bbbbb.b...',
+      '..b.......b...',
+    ],
+    palette: { b: '#3b1d07', o: '#b45309', O: '#f59e0b', r: '#b91c1c', R: '#ef4444' },
+  },
+  mummy: {
+    rows: [
+      '...bbbbbbbb...',
+      '..bWWWWWWWWb..',
+      '..bWbbbbbbWb..',
+      '..bWbTbbTbWb..',
+      '..bWWWWWWWWb..',
+      '.bYYYYYYYYYYb.',
+      '..bWWwwwwWWb..',
+      '..bWWwwwwWWb..',
+      '...bbbbbbbb...',
+    ],
+    palette: { b: '#2b2016', W: '#f0e6d0', w: '#d4c3a3', Y: '#f5b82e', T: '#2dd4bf' },
+  },
+  scarab: {
+    rows: [
+      '.....YYYY.....',
+      '....bYWWYb....',
+      '.GG.bbbbbb.GG.',
+      'GGGbbYYYYbbGGG',
+      '.GGbYYYYYYbGG.',
+      '...bYYyyYYb...',
+      '...bYYyyYYb...',
+      '....bbbbbb....',
+    ],
+    palette: { b: '#382208', y: '#b45309', Y: '#fbbf24', W: '#fff9d6', G: '#10b981' },
+  },
+  crystal_golem: {
+    rows: [
+      '.....bbbb.....',
+      '....bPPPPb....',
+      '.MM.bPPPPb.MM.',
+      'MMMbPPmmPPbMMM',
+      '.MMbPMMMMPbMM.',
+      '...bPPmmPPb...',
+      '....bPPPPb....',
+      '.....bbbb.....',
+    ],
+    palette: { b: '#1c1033', P: '#5b369c', m: '#9333ea', M: '#e879f9' },
+  },
+  mage: {
+    rows: [
+      '......bb......',
+      '.....bPPb.....',
+      '....bPPPPb....',
+      '..bbYYYYYYbb..',
+      '...bPCbbCPb.M.',
+      '...bPPPPPPbMM.',
+      '..bPPPppPPb.M.',
+      '..bPPPppPPb...',
+      '..bbbbbbbb....',
+    ],
+    palette: { b: '#120b24', p: '#241447', P: '#432878', Y: '#fbbf24', C: '#67f5ff', M: '#e879f9' },
+  },
+  star_wisp: {
+    rows: [
+      '......YY......',
+      '....bbYYbb....',
+      '..CbYYYYYYbC..',
+      '.C.bYKYYKYb.C.',
+      '..CbYYYYYYbC..',
+      '....bYyyYb....',
+      '.....bbbb.....',
+      '......CC......',
+    ],
+    palette: { b: '#3b2608', y: '#d97706', Y: '#fef08a', C: '#7ce8ff', K: '#151824' },
+  },
+  boss_frost_dragon: {
+    rows: [
+      '..WW........WW..',
+      '..bW.bbbbbb.Wb..',
+      'ddbbCCCCCCCCbbdd',
+      'dddbCWCCCCWCbddd',
+      'dddbCCCCCCCCbddd',
+      '.ddbCCCWWCCCbdd.',
+      '..bbCCWWWWCCbb..',
+      '...bCCCWWCCCb...',
+      '...bCCccccCCb...',
+      '..cbCCccccCCb...',
+      '.c..bbb..bbb....',
+    ],
+    palette: { b: '#0a2540', d: '#0369a1', c: '#0284c7', C: '#38bdf8', W: '#e0f8ff' },
+  },
+  boss_sphinx: {
+    rows: [
+      '......YYYY......',
+      '.....bYWWYb.....',
+      '...bbBBBBBBbb...',
+      '..bBYSSSSSSYBb..',
+      'YYbBYSYSSYSYBbYY',
+      'YYbbBSSSSSSBbbYY',
+      '.YY.bSSssSSb.YY.',
+      '...bSSSSSSSSb...',
+      '..bYYSSSSSSYYb..',
+      '..bbbbbbbbbbbb..',
+    ],
+    palette: { b: '#2e1d08', s: '#c48f45', S: '#ebbc6c', Y: '#ffd54f', W: '#fff9d6', B: '#1d4ed8' },
+  },
+  boss_astral_king: {
+    rows: [
+      '....Y.YY.Y......',
+      '....YYYYYY......',
+      '.CC.bbbbbb.CC...',
+      'CCbbPPPPPPbbCC..',
+      '.CbPPCPPCPPbC...',
+      '..bPPPPPPPPb....',
+      '..bPPYYYYPPb....',
+      '.CbPPPPPPPPbC...',
+      'CCbbPPppPPbbCC..',
+      '....bbbbbb......',
+    ],
+    palette: { b: '#13092b', p: '#2b155c', P: '#522ea3', Y: '#ffdf6b', C: '#7ce8ff' },
+  },
 };
 
 export interface TurnExchangeOpts {
@@ -717,6 +887,77 @@ export class PixelBattleArena {
       const lavaShift = Math.floor(this.time * 12) % 24;
       for (let x = -lavaShift; x < W; x += 24) {
         ctx.fillRect(x, 68, 12, 2);
+      }
+    } else if (this.theme === 'frost') {
+      // Aurora glacier night sky + snowy ice arena
+      ctx.fillStyle = '#142c54';
+      ctx.fillRect(0, 0, W, 22);
+      ctx.fillStyle = '#1f5380';
+      ctx.fillRect(0, 22, W, 16);
+      // Soft aurora ribbon
+      ctx.fillStyle = '#4be3c4';
+      ctx.fillRect(18, 8, 42, 4);
+      ctx.fillRect(36, 12, 54, 4);
+      ctx.fillStyle = '#7ce8ff';
+      ctx.fillRect(98, 10, 48, 4);
+      // Distant glacier peaks
+      ctx.fillStyle = '#92d6f5';
+      ctx.fillRect(0, 38, W, 14);
+      // Ice snow floor
+      ctx.fillStyle = '#d9f3ff';
+      ctx.fillRect(0, 52, W, 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 52, W, 3);
+      ctx.fillStyle = '#8ad4f5';
+      for (let x = 8; x < W; x += 22) {
+        ctx.fillRect(x, 58, 10, 2);
+      }
+    } else if (this.theme === 'desert') {
+      // Golden twilight dunes + sandstone temple floor
+      ctx.fillStyle = '#c45e29';
+      ctx.fillRect(0, 0, W, 20);
+      ctx.fillStyle = '#eb9447';
+      ctx.fillRect(0, 20, W, 16);
+      ctx.fillStyle = '#ffd98a';
+      ctx.fillRect(0, 36, W, 16);
+      // Distant 8-bit pyramids
+      ctx.fillStyle = '#bd7b3c';
+      for (let i = 0; i < 12; i++) {
+        ctx.fillRect(28 - i, 38 + i, 2 + i * 2, 1);
+        ctx.fillRect(138 - i, 40 + i, 2 + i * 2, 1);
+      }
+      // Carved sandstone floor
+      ctx.fillStyle = '#e0b367';
+      ctx.fillRect(0, 52, W, 22);
+      ctx.fillStyle = '#f7d894';
+      ctx.fillRect(0, 52, W, 3);
+      ctx.fillStyle = '#ba8b42';
+      for (let x = 0; x < W; x += 20) {
+        ctx.fillRect(x, 55, 1, 19);
+      }
+    } else if (this.theme === 'crystal') {
+      // Starry twilight nebula + luminous crystal temple floor
+      ctx.fillStyle = '#120b2c';
+      ctx.fillRect(0, 0, W, 28);
+      ctx.fillStyle = '#281759';
+      ctx.fillRect(0, 28, W, 24);
+      // Twinkling pixel stars
+      ctx.fillStyle = '#fff5b8';
+      for (const [sx, sy] of [[16, 10], [44, 18], [78, 8], [116, 16], [148, 9], [166, 22]]) {
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+      ctx.fillStyle = '#7ce8ff';
+      for (const [sx, sy] of [[30, 26], [96, 22], [134, 28]]) {
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+      // Crystal stone floor
+      ctx.fillStyle = '#472e7d';
+      ctx.fillRect(0, 52, W, 22);
+      ctx.fillStyle = '#9c6eff';
+      ctx.fillRect(0, 52, W, 3);
+      ctx.fillStyle = '#6a46b8';
+      for (let x = 6; x < W; x += 18) {
+        ctx.fillRect(x, 59, 8, 2);
       }
     } else if (this.theme === 'sky') {
       // Azure-gold sky temple deck

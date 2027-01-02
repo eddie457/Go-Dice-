@@ -436,6 +436,27 @@ body {
   --boss-gold: #ffd966;
 }
 
+.boss-intro-overlay.variant-frost_dragon {
+  --boss-accent: #5eead4;
+  --boss-bg: rgba(12, 62, 102, 0.92);
+  --boss-glow: rgba(56, 189, 248, 0.46);
+  --boss-gold: #e0f8ff;
+}
+
+.boss-intro-overlay.variant-sphinx {
+  --boss-accent: #fbbf24;
+  --boss-bg: rgba(112, 62, 14, 0.92);
+  --boss-glow: rgba(251, 191, 36, 0.48);
+  --boss-gold: #fff3b8;
+}
+
+.boss-intro-overlay.variant-astral_king {
+  --boss-accent: #c084fc;
+  --boss-bg: rgba(56, 22, 112, 0.94);
+  --boss-glow: rgba(192, 132, 252, 0.5);
+  --boss-gold: #ffe999;
+}
+
 .boss-intro-emblem {
   font-size: 46px;
   line-height: 1;
@@ -2216,6 +2237,18 @@ body {
 
 .boss-victory-overlay.variant-dragon {
   --boss-vic-bg: rgba(120, 42, 18, 0.92);
+}
+
+.boss-victory-overlay.variant-frost_dragon {
+  --boss-vic-bg: rgba(14, 72, 114, 0.92);
+}
+
+.boss-victory-overlay.variant-sphinx {
+  --boss-vic-bg: rgba(122, 74, 14, 0.92);
+}
+
+.boss-victory-overlay.variant-astral_king {
+  --boss-vic-bg: rgba(66, 26, 128, 0.94);
 }
 
 .boss-victory-emblem {

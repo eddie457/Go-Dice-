@@ -1,14 +1,36 @@
-export type ThemeType = 'meadow' | 'sunset' | 'sky' | 'dungeon';
+export type ThemeType =
+  | 'meadow'
+  | 'sunset'
+  | 'sky'
+  | 'dungeon'
+  | 'frost'
+  | 'desert'
+  | 'crystal';
 
 export type ItemType = 'heal' | 'lucky6' | 'shield';
 
+export type WorldNumber = 1 | 2 | 3 | 4 | 5 | 6;
+
 export interface WorldInfo {
-  id: 1 | 2 | 3;
+  id: WorldNumber;
   name: string;
   icon: string;
   subtitle: string;
   accent: string;
 }
+
+export type TileStyle =
+  | 'grass'
+  | 'stone'
+  | 'sand'
+  | 'marble'
+  | 'boss'
+  | 'obsidian'
+  | 'snow'
+  | 'ice'
+  | 'cracked'
+  | 'temple'
+  | 'crystal';
 
 export interface TileRect {
   x: number;
@@ -16,7 +38,11 @@ export interface TileRect {
   w: number;
   d: number;
   y?: number;
-  style?: 'grass' | 'stone' | 'sand' | 'marble' | 'boss' | 'obsidian';
+  style?: TileStyle;
+  /** Hidden bridge raised when a matching RuneSwitchDef is solved */
+  bridgeId?: string;
+  /** Polarity bridge that activates only when world toggle polarity matches */
+  toggleColor?: 'red' | 'blue';
 }
 
 export interface MovingPlatformDef {
@@ -40,9 +66,24 @@ export type MonsterKind =
   | 'imp'
   | 'knight'
   | 'gargoyle'
+  | 'frost_slime'
+  | 'wolf'
+  | 'yeti'
+  | 'scorpion'
+  | 'mummy'
+  | 'scarab'
+  | 'crystal_golem'
+  | 'mage'
+  | 'star_wisp'
   | 'boss';
 
-export type BossVariant = 'golem' | 'seraph' | 'dragon';
+export type BossVariant =
+  | 'golem'
+  | 'seraph'
+  | 'dragon'
+  | 'frost_dragon'
+  | 'sphinx'
+  | 'astral_king';
 
 export interface MonsterDef {
   id: string;
@@ -90,8 +131,52 @@ export interface TrapDef {
   phase?: number;
 }
 
+export interface RuneSwitchDef {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  requirement: ChestRequirement;
+  /** Matches TileRect.bridgeId to raise hidden bridge(s) */
+  bridgeId: string;
+  label?: string;
+}
+
+export interface WarpPadDef {
+  id: string;
+  /** Two warp pads with the same pairId teleport between each other while preserving dice top face */
+  pairId: string;
+  x: number;
+  y: number;
+  z: number;
+  color?: 'cyan' | 'gold' | 'violet';
+}
+
+export interface ToggleSwitchDef {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export type PropKind =
+  | 'tree'
+  | 'rock'
+  | 'lantern'
+  | 'pillar'
+  | 'bush'
+  | 'snow_pine'
+  | 'ice_crystal'
+  | 'snowman'
+  | 'palm'
+  | 'pyramid'
+  | 'obelisk'
+  | 'glow_mushroom'
+  | 'crystal_cluster'
+  | 'rune_ring';
+
 export interface PropDef {
-  kind: 'tree' | 'rock' | 'lantern' | 'pillar' | 'bush';
+  kind: PropKind;
   x: number;
   y: number;
   z: number;
@@ -100,8 +185,8 @@ export interface PropDef {
 
 export interface LevelDef {
   id: number;
-  world: 0 | 1 | 2 | 3;
-  stageCode: string; // e.g. '教學', '1-1', '2-3', '3-3'
+  world: 0 | WorldNumber;
+  stageCode: string; // e.g. '教學', '1-1', '4-3', '6-3'
   name: string;
   subtitle: string;
   theme: ThemeType;
@@ -115,6 +200,9 @@ export interface LevelDef {
   chests: ChestDef[];
   traps: TrapDef[];
   props: PropDef[];
+  runeSwitches?: RuneSwitchDef[];
+  warpPads?: WarpPadDef[];
+  toggleSwitches?: ToggleSwitchDef[];
 }
 
 export interface DiceFaceState {
@@ -188,7 +276,7 @@ export interface TutorialStatus {
 export interface HudSnapshot {
   screen: 'menu' | 'playing' | 'paused' | 'victory' | 'gameover';
   levelId: number;
-  worldId: 0 | 1 | 2 | 3;
+  worldId: 0 | WorldNumber;
   stageCode: string;
   levelName: string;
   isTutorial: boolean;

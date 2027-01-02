@@ -1,3 +1,5 @@
+import type { ThemeType } from '../types';
+
 export type BgmTrack = 'menu' | 'island' | 'sky' | 'dungeon' | 'boss';
 
 const BGM_SRC: Record<BgmTrack, string> = {
@@ -445,8 +447,8 @@ class AudioService {
     this.playNoise(0.34, 'bandpass', 1100, 320, 0.16, 0.04, 1.4);
   }
 
-  /** Theme-aware abyss impact: ocean splash, cloud gust, or molten lava sizzle */
-  playFallImpact(theme: 'meadow' | 'sunset' | 'sky' | 'dungeon'): void {
+  /** Theme-aware abyss impact: ocean splash, cloud gust, frost splash, sand sink, void chime, or molten lava sizzle */
+  playFallImpact(theme: ThemeType): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;
     if (theme === 'dungeon') {
@@ -459,6 +461,20 @@ class AudioService {
       this.playNoise(0.38, 'bandpass', 950, 220, 0.32, 0, 0.9);
       this.tone(240, 0.24, 'sine', 0.2, 0);
       this.tone(160, 0.28, 'triangle', 0.18, 0.06);
+    } else if (theme === 'frost') {
+      // Icy splash + crystalline shatter
+      this.playNoise(0.36, 'highpass', 1800, 460, 0.34, 0, 1.2);
+      this.tone(520, 0.18, 'sine', 0.2, 0);
+      this.tone(220, 0.26, 'triangle', 0.22, 0.05);
+    } else if (theme === 'desert') {
+      // Muffled quicksand thud
+      this.playNoise(0.34, 'lowpass', 1100, 190, 0.36, 0, 1.0);
+      this.tone(140, 0.28, 'triangle', 0.24, 0);
+    } else if (theme === 'crystal') {
+      // Hollow astral void shimmer
+      this.playNoise(0.38, 'bandpass', 1600, 280, 0.3, 0, 1.6);
+      this.tone(360, 0.3, 'sine', 0.22, 0);
+      this.tone(180, 0.34, 'triangle', 0.2, 0.08);
     } else {
       // Crisp ocean splash + low water plunge thump
       this.playNoise(0.42, 'bandpass', 2400, 480, 0.38, 0, 1.0);
@@ -506,6 +522,49 @@ class AudioService {
 
   playGameOver(): void {
     this.arpeggio([392, 349.23, 311.13, 261.63], 0.14, 'sawtooth', 0.18);
+  }
+
+  playIceSlide(): void {
+    this.playNoise(0.16, 'bandpass', 2400, 4200, 0.12, 0, 2.2);
+    this.tone(1180, 0.11, 'sine', 0.09, 0);
+  }
+
+  playTileCrack(): void {
+    this.playNoise(0.18, 'highpass', 1400, 520, 0.24, 0, 1.4);
+    this.tone(240, 0.12, 'triangle', 0.16, 0);
+    this.tone(160, 0.14, 'sawtooth', 0.12, 0.06);
+  }
+
+  playPuzzleSolve(): void {
+    this.arpeggio([523.25, 659.25, 783.99, 1046.5], 0.075, 'triangle', 0.24);
+    this.tone(1567.98, 0.32, 'sine', 0.16, 0.26);
+  }
+
+  playWarpPad(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(1280, now + 0.22);
+    gain.gain.setValueAtTime(Math.max(0.001, this.sfxVolume * 0.22), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.26);
+    this.tone(987.77, 0.18, 'triangle', 0.14, 0.1);
+  }
+
+  playToggleSwitch(isBlue: boolean): void {
+    if (isBlue) {
+      this.tone(587.33, 0.12, 'triangle', 0.2, 0);
+      this.tone(880, 0.16, 'sine', 0.18, 0.06);
+    } else {
+      this.tone(783.99, 0.12, 'triangle', 0.2, 0);
+      this.tone(523.25, 0.16, 'sine', 0.18, 0.06);
+    }
   }
 
   private tone(

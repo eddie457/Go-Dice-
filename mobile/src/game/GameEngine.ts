@@ -168,6 +168,17 @@ interface BossDefeatAnim {
   collapsed: boolean;
 }
 
+interface SlideAnim {
+  startPos: THREE.Vector3;
+  endPos: THREE.Vector3;
+  targetGrid: THREE.Vector3;
+  targetPlatform: BuiltPlatform | null;
+  dx: number;
+  dz: number;
+  elapsed: number;
+  duration: number;
+}
+
 const DEFAULT_CAM_YAW = Math.PI / 12; // 15-degree subtle isometric angle for clear swipe alignment
 
 export class GameEngine {
@@ -201,6 +212,8 @@ export class GameEngine {
   private faces: DiceFaceState = createInitialDiceFaces();
   private ridingPlatform: BuiltPlatform | null = null;
   private rollAnim: RollAnim | null = null;
+  private slideAnim: SlideAnim | null = null;
+  private justWarpedToPadId: string | null = null;
   private bumpAnim: BumpAnim | null = null;
   private recoilAnim: RecoilAnim | null = null;
   private fallAnim: FallAnim | null = null;
@@ -554,6 +567,8 @@ export class GameEngine {
     this.faces = createInitialDiceFaces();
     this.ridingPlatform = null;
     this.rollAnim = null;
+    this.slideAnim = null;
+    this.justWarpedToPadId = null;
     this.bumpAnim = null;
     this.recoilAnim = null;
     this.fallAnim = null;
@@ -667,8 +682,8 @@ export class GameEngine {
 
   private resolveStageBgm(def: LevelDef): BgmTrack {
     if (def.monsters.some((m) => m.kind === 'boss')) return 'boss';
-    if (def.world === 2) return 'sky';
-    if (def.world === 3) return 'dungeon';
+    if (def.world === 2 || def.world === 4) return 'sky';
+    if (def.world === 3 || def.world === 6) return 'dungeon';
     return 'island';
   }
 
@@ -683,8 +698,15 @@ export class GameEngine {
     this.screen = 'playing';
     this.emitHud();
 
-    const worldIcon =
-      nextDef.world === 1 ? '🏝' : nextDef.world === 2 ? '☁️' : nextDef.world === 3 ? '🌋' : '✨';
+    const worldIconMap: Record<number, string> = {
+      1: '🏝',
+      2: '☁️',
+      3: '🌋',
+      4: '❄️',
+      5: '🏜️',
+      6: '🌌',
+    };
+    const worldIcon = worldIconMap[nextDef.world] ?? '✨';
     audio.playTeleportWarp();
     void haptics.heavy();
     this.onTeleportFlash?.({
@@ -864,7 +886,7 @@ export class GameEngine {
     ) {
       return;
     }
-    if (this.rollAnim) {
+    if (this.rollAnim || this.slideAnim) {
       // Input buffer: queue 1 next roll so fast swiping feels responsive
       this.bufferedDir = [dx, dz];
       return;
@@ -1206,6 +1228,7 @@ export class GameEngine {
     this.faces = rollDiceFaces(this.faces, anim.dx, anim.dz);
 
     // Snap quaternion cleanly to orthogonal axes so zero drift accumulates
+    const prevGrid = this.preBattleGrid.clone();
     const finalQuat = new THREE.Quaternion()
       .setFromAxisAngle(anim.axis, Math.PI / 2)
       .multiply(anim.startQuat);
@@ -1222,11 +1245,43 @@ export class GameEngine {
       6
     );
 
-    this.checkTileInteractions(prevFaces, anim.startQuat);
+    const interrupted = this.checkTileInteractions(prevFaces, anim.startQuat);
+
+    // If we genuinely moved off the previous tile (not recoiled/bounced back), shatter it if it was cracked
+    if (
+      !this.recoilAnim &&
+      (Math.round(this.gridPos.x) !== Math.round(prevGrid.x) ||
+        Math.round(this.gridPos.z) !== Math.round(prevGrid.z))
+    ) {
+      this.breakCrackedTileAt(Math.round(prevGrid.x), Math.round(prevGrid.z));
+    }
+
+    // Check if landed on an ice tile -> glide smoothly along (dx, dz) without rotating dice faces!
+    if (
+      !interrupted &&
+      this.screen === 'playing' &&
+      !this.activeBattle &&
+      !this.recoilAnim &&
+      !this.warpAnim &&
+      !this.fallAnim &&
+      !this.deathAnim
+    ) {
+      if (this.tryContinueIceSlide(anim.dx, anim.dz)) {
+        this.emitHud();
+        return;
+      }
+    }
+
     this.emitHud();
 
-    // Consume buffered input if no battle, recoil rebound, or modal interrupted
-    if (this.bufferedDir && this.screen === 'playing' && !this.activeBattle && !this.recoilAnim) {
+    // Consume buffered input if no battle, slide, recoil rebound, or modal interrupted
+    if (
+      this.bufferedDir &&
+      this.screen === 'playing' &&
+      !this.activeBattle &&
+      !this.recoilAnim &&
+      !this.slideAnim
+    ) {
       const [bdx, bdz] = this.bufferedDir;
       this.bufferedDir = null;
       this.requestRoll(bdx, bdz);
@@ -1235,15 +1290,180 @@ export class GameEngine {
     }
   }
 
+  private finishSlide(anim: SlideAnim): void {
+    const prevGrid = this.preBattleGrid.clone();
+    this.gridPos.copy(anim.targetGrid);
+    this.ridingPlatform = anim.targetPlatform;
+    if (!anim.targetPlatform) {
+      this.lastSafeGrid.copy(anim.targetGrid);
+    }
+    this.syncDiceToGrid();
+
+    const interrupted = this.checkTileInteractions(this.faces, this.diceMesh.quaternion.clone());
+
+    if (
+      !this.recoilAnim &&
+      (Math.round(this.gridPos.x) !== Math.round(prevGrid.x) ||
+        Math.round(this.gridPos.z) !== Math.round(prevGrid.z))
+    ) {
+      this.breakCrackedTileAt(Math.round(prevGrid.x), Math.round(prevGrid.z));
+    }
+
+    if (
+      !interrupted &&
+      this.screen === 'playing' &&
+      !this.activeBattle &&
+      !this.recoilAnim &&
+      !this.warpAnim &&
+      !this.fallAnim &&
+      !this.deathAnim
+    ) {
+      if (this.tryContinueIceSlide(anim.dx, anim.dz)) {
+        this.emitHud();
+        return;
+      }
+    }
+
+    this.emitHud();
+
+    if (
+      this.bufferedDir &&
+      this.screen === 'playing' &&
+      !this.activeBattle &&
+      !this.recoilAnim &&
+      !this.slideAnim
+    ) {
+      const [bdx, bdz] = this.bufferedDir;
+      this.bufferedDir = null;
+      this.requestRoll(bdx, bdz);
+    } else {
+      this.bufferedDir = null;
+    }
+  }
+
+  private tryContinueIceSlide(dx: number, dz: number): boolean {
+    if (!this.world || this.ridingPlatform) return false;
+    const gx = Math.round(this.gridPos.x);
+    const gy = Math.round(this.gridPos.y);
+    const gz = Math.round(this.gridPos.z);
+    if (!this.world.iceTiles.has(tileKey(gx, gz))) return false;
+
+    const nx = gx + dx;
+    const nz = gz + dz;
+    const nextKey = tileKey(nx, nz);
+
+    // Check docked unlocked platform
+    let targetPlatform: BuiltPlatform | null = null;
+    for (const plat of this.world.platforms) {
+      if (plat.locked) continue;
+      const distXZ = Math.hypot(plat.currentGrid.x - nx, plat.currentGrid.z - nz);
+      const distY = Math.abs(plat.currentGrid.y - gy);
+      if (distXZ < 0.58 && distY < 0.45) {
+        targetPlatform = plat;
+        break;
+      }
+    }
+
+    const tileY = this.world.walkableTiles.get(nextKey);
+    const hitObstacle =
+      (tileY !== undefined && Math.abs(tileY - gy) < 0.45 && this.world.blockedTiles.has(nextKey)) ||
+      (tileY !== undefined && tileY > gy + 0.45);
+
+    if (hitObstacle) {
+      // Stop crisply against snow pine / ice crystal bumper!
+      this.squashTimer = 0.14;
+      audio.playDiceStep();
+      void haptics.light();
+      this.spawnBurst(
+        this.diceGroup.position.clone().add(new THREE.Vector3(dx * 0.55, -0.35, dz * 0.55)),
+        0xbaf2ff,
+        8
+      );
+      return false;
+    }
+
+    if (targetPlatform || (tileY !== undefined && Math.abs(tileY - gy) < 0.45)) {
+      const landingY = targetPlatform ? targetPlatform.currentGrid.y : (tileY ?? gy);
+      this.preBattleGrid.set(gx, gy, gz);
+      const startPos = this.diceGroup.position.clone();
+      const endPos = new THREE.Vector3(nx * TILE_SIZE, landingY * TILE_SIZE + DICE_HALF, nz * TILE_SIZE);
+      this.slideAnim = {
+        startPos,
+        endPos,
+        targetGrid: new THREE.Vector3(nx, landingY, nz),
+        targetPlatform,
+        dx,
+        dz,
+        elapsed: 0,
+        duration: 0.115,
+      };
+      audio.playIceSlide();
+      this.spawnBurst(
+        new THREE.Vector3(startPos.x, startPos.y - DICE_HALF + 0.1, startPos.z),
+        0xc2f5ff,
+        5
+      );
+      return true;
+    }
+
+    // Open abyss beyond ice edge -> slide right off the cliff!
+    const axis = new THREE.Vector3(dz, 0, -dx).normalize();
+    this.ridingPlatform = null;
+    this.bufferedDir = null;
+    this.fallAnim = {
+      startPos: this.diceGroup.position.clone(),
+      vel: new THREE.Vector3(dx * 4.4, 0.8, dz * 4.4),
+      axis,
+      startQuat: this.diceMesh.quaternion.clone(),
+      elapsed: 0,
+      tipDuration: 0.14,
+      splashed: false,
+    };
+    audio.playFallWhoosh();
+    void haptics.medium();
+    return true;
+  }
+
+  private breakCrackedTileAt(gx: number, gz: number): void {
+    if (!this.world) return;
+    const k = tileKey(gx, gz);
+    const ct = this.world.crackedTiles.get(k);
+    if (!ct || ct.broken) return;
+    ct.broken = true;
+    ct.breakAnim = 0.001;
+    this.world.walkableTiles.delete(k);
+    audio.playTileCrack();
+    void haptics.light();
+    this.spawnBurst(
+      new THREE.Vector3(ct.x * TILE_SIZE, ct.y * TILE_SIZE - 0.1, ct.z * TILE_SIZE),
+      0xc4e4f5,
+      14
+    );
+  }
+
   private checkTileInteractions(
     prevFaces?: DiceFaceState,
     prevQuat?: THREE.Quaternion
-  ): void {
-    if (!this.world || this.screen !== 'playing') return;
+  ): boolean {
+    if (!this.world || this.screen !== 'playing') return false;
 
     const gx = Math.round(this.gridPos.x);
     const gy = Math.round(this.gridPos.y);
     const gz = Math.round(this.gridPos.z);
+
+    // Clear warp-pad anti-ping-pong guard once player leaves the pad they arrived on
+    if (this.justWarpedToPadId) {
+      const stillOnPad = this.world.warpPads.some(
+        (p) =>
+          p.def.id === this.justWarpedToPadId &&
+          p.def.x === gx &&
+          p.def.z === gz &&
+          Math.abs(p.def.y - gy) < 0.5
+      );
+      if (!stillOnPad) {
+        this.justWarpedToPadId = null;
+      }
+    }
 
     // 1. Chest interaction: rolls onto the chest and checks BOTH monster seal AND rolled-onto top face!
     // If either condition is unmet, bounces the dice back to the previous tile cleanly.
@@ -1296,7 +1516,7 @@ export class GameEngine {
           } else {
             this.showToast(`🎲 點數不符！翻過去為 ${rolledTop} 點，需要 ${condText}`);
           }
-          return;
+          return true;
         }
 
         // Both monster defeated AND rolled top face matches requirement -> Open chest!
@@ -1318,6 +1538,7 @@ export class GameEngine {
           0xffd359,
           18
         );
+        return true;
       }
     }
 
@@ -1337,10 +1558,10 @@ export class GameEngine {
           void haptics.medium();
           const rem = this.getRemainingGuardiansCount();
           this.showToast(`魔王結界尚未解除！請先擊敗下層守衛（剩餘 ${rem} 隻）`);
-          return;
+          return true;
         }
         this.startBattle(mons);
-        return;
+        return true;
       }
     }
 
@@ -1348,7 +1569,138 @@ export class GameEngine {
     const [px, py, pz] = this.currentLevel.portal;
     if (this.world.portal.unlocked && px === gx && pz === gz && Math.abs(py - gy) < 0.5) {
       this.beginPortalWarpOut();
+      return true;
     }
+
+    // 4. Puzzle: Dice Rune Switches (match rolled top face -> raise hidden bridge!)
+    for (const sw of this.world.runeSwitches) {
+      if (
+        !sw.activated &&
+        sw.def.x === gx &&
+        sw.def.z === gz &&
+        Math.abs(sw.def.y - gy) < 0.5
+      ) {
+        const req = sw.def.requirement;
+        const condText = req.op === '==' ? `= ${req.value}` : `≥ ${req.value}`;
+        const faceOk =
+          req.op === '==' ? this.faces.top === req.value : this.faces.top >= req.value;
+        if (faceOk) {
+          sw.activated = true;
+          sw.padMat.color.setHex(0x22c55e);
+          sw.padMat.emissive.setHex(0x16a34a);
+          sw.ringMat.color.setHex(0x86efac);
+          sw.ringMat.emissive.setHex(0x22c55e);
+          sw.badgeSprite.visible = false;
+
+          for (const b of this.world.bridges) {
+            if (b.bridgeId === sw.def.bridgeId && !b.raised) {
+              b.raised = true;
+              b.group.visible = true;
+              b.ghostGroup.visible = false;
+              for (const t of b.tiles) {
+                this.world.walkableTiles.set(t.key, t.y);
+                if (t.style === 'ice') {
+                  this.world.iceTiles.add(t.key);
+                }
+                this.spawnBurst(
+                  new THREE.Vector3(t.x * TILE_SIZE, t.y * TILE_SIZE + 0.3, t.z * TILE_SIZE),
+                  0xffd54f,
+                  10
+                );
+              }
+            }
+          }
+
+          audio.playPuzzleSolve();
+          void haptics.success();
+          this.spawnBurst(sw.group.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0x86efac, 20);
+          this.showToast(`✨ 符文共鳴成功！【${sw.def.label ?? '隱藏神橋'}】已升起！`);
+        } else {
+          sw.pulseTimer = 0.55;
+          audio.playChestLocked();
+          void haptics.light();
+          this.showToast(
+            `🔮 符文點數不符：目前頂面 ${this.faces.top} 點，需要 ${condText} 才能升起${sw.def.label ?? '石橋'}`
+          );
+        }
+      }
+    }
+
+    // 5. Puzzle: Red / Blue Polarity Toggle Switches
+    for (const sw of this.world.toggleSwitches) {
+      if (sw.def.x === gx && sw.def.z === gz && Math.abs(sw.def.y - gy) < 0.5) {
+        const nextColor: 'red' | 'blue' = this.world.activeToggleColor === 'red' ? 'blue' : 'red';
+        this.world.activeToggleColor = nextColor;
+        const isBlue = nextColor === 'blue';
+
+        for (const b of this.world.toggleBridges) {
+          b.active = b.color === nextColor;
+          b.ghostGroup.visible = !b.active;
+          if (b.active) {
+            b.group.visible = true;
+            for (const t of b.tiles) {
+              this.world.walkableTiles.set(t.key, t.y);
+            }
+          } else {
+            for (const t of b.tiles) {
+              this.world.walkableTiles.delete(t.key);
+            }
+          }
+        }
+
+        for (const ts of this.world.toggleSwitches) {
+          ts.crystalMat.color.setHex(isBlue ? 0x56ccf2 : 0xff6b81);
+          ts.crystalMat.emissive.setHex(isBlue ? 0x0284c7 : 0xe11d48);
+          ts.ringMat.color.setHex(isBlue ? 0x7ce0ff : 0xff5c77);
+          ts.ringMat.emissive.setHex(isBlue ? 0x0284c7 : 0xe11d48);
+        }
+
+        audio.playToggleSwitch(isBlue);
+        void haptics.medium();
+        this.spawnBurst(
+          sw.group.position.clone().add(new THREE.Vector3(0, 0.8, 0)),
+          isBlue ? 0x56ccf2 : 0xff6b81,
+          18
+        );
+        this.showToast(
+          isBlue ? '🔵 藍色星橋已實體化！（紅橋暫時消失）' : '🔴 紅色星橋已實體化！（藍橋暫時消失）'
+        );
+      }
+    }
+
+    // 6. Puzzle: Paired Warp Pads (preserve top dice face & quaternion!)
+    for (const pad of this.world.warpPads) {
+      if (
+        pad.def.x === gx &&
+        pad.def.z === gz &&
+        Math.abs(pad.def.y - gy) < 0.5 &&
+        pad.def.id !== this.justWarpedToPadId
+      ) {
+        const partner = this.world.warpPads.find(
+          (p) => p.def.pairId === pad.def.pairId && p.def.id !== pad.def.id
+        );
+        if (partner) {
+          const burstColor =
+            pad.def.color === 'gold' ? 0xfbbf24 : pad.def.color === 'violet' ? 0xc084fc : 0x38bdf8;
+          this.spawnBurst(pad.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)), burstColor, 18);
+
+          this.gridPos.set(partner.def.x, partner.def.y, partner.def.z);
+          this.lastSafeGrid.copy(this.gridPos);
+          this.preBattleGrid.copy(this.gridPos);
+          this.syncDiceToGrid();
+          this.squashTimer = 0.2;
+          this.justWarpedToPadId = partner.def.id;
+
+          this.spawnBurst(partner.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)), burstColor, 22);
+          audio.playWarpPad();
+          void haptics.medium();
+          this.showToast(`⚡ 傳送陣啟動！保留頂面 ${this.faces.top} 點瞬移`);
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   private beginPortalWarpOut(): void {
@@ -1421,9 +1773,13 @@ export class GameEngine {
       const burstColor =
         mons.def.bossVariant === 'golem'
           ? 0x3be083
-          : mons.def.bossVariant === 'seraph'
+          : mons.def.bossVariant === 'seraph' || mons.def.bossVariant === 'frost_dragon'
             ? 0x7ce8ff
-            : 0xff5a2f;
+            : mons.def.bossVariant === 'sphinx'
+              ? 0xfbbf24
+              : mons.def.bossVariant === 'astral_king'
+                ? 0xc084fc
+                : 0xff5a2f;
       this.spawnBurst(mons.group.position.clone().add(new THREE.Vector3(0, 2.2, 0)), burstColor, 28);
       this.onBossIntro?.({
         name: mons.def.name,
@@ -2005,9 +2361,13 @@ export class GameEngine {
       const variantColor =
         b.mons.def.bossVariant === 'golem'
           ? 0x3be083
-          : b.mons.def.bossVariant === 'seraph'
+          : b.mons.def.bossVariant === 'seraph' || b.mons.def.bossVariant === 'frost_dragon'
             ? 0x7ce8ff
-            : 0xff5a2f;
+            : b.mons.def.bossVariant === 'sphinx'
+              ? 0xfbbf24
+              : b.mons.def.bossVariant === 'astral_king'
+                ? 0xc084fc
+                : 0xff5a2f;
 
       if (t < 0.52) {
         // Violent quake, wobble, spinning collapse & staggered explosion bursts
@@ -2203,6 +2563,62 @@ export class GameEngine {
           chest.group.rotation.z = 0;
         }
       }
+    }
+
+    // 5b. Puzzle elements: cracked tiles crumble, hidden & toggle bridges glide, switches & warp pads animate
+    for (const ct of this.world.crackedTiles.values()) {
+      if (ct.broken && ct.mesh.visible) {
+        ct.breakAnim += dt;
+        ct.mesh.position.y -= dt * (4.5 + ct.breakAnim * 18);
+        ct.mesh.rotation.x += dt * 3.8;
+        ct.mesh.rotation.z += dt * 2.6;
+        if (ct.mesh.position.y < -6) {
+          ct.mesh.visible = false;
+        }
+      }
+    }
+    for (const b of this.world.bridges) {
+      if (b.raised && b.anim < 1) {
+        b.anim = Math.min(1, b.anim + dt * 2.8);
+        const ease = 1 - Math.pow(1 - b.anim, 3);
+        b.group.position.y = b.baseY - (1 - ease) * 2.6;
+      }
+    }
+    for (const b of this.world.toggleBridges) {
+      const target = b.active ? 1 : 0;
+      if (Math.abs(b.anim - target) > 0.001) {
+        b.anim += (target - b.anim) * Math.min(1, dt * 11);
+        b.group.position.y = b.baseY - (1 - b.anim) * 1.4;
+        if (!b.active && b.anim < 0.06) {
+          b.anim = 0;
+          b.group.visible = false;
+        }
+      }
+    }
+    for (const sw of this.world.runeSwitches) {
+      if (!sw.activated) {
+        sw.badgeSprite.position.y = 1.55 + Math.sin(this.time * 2.8 + sw.def.x) * 0.08;
+        if (sw.pulseTimer > 0) {
+          sw.pulseTimer = Math.max(0, sw.pulseTimer - dt);
+          sw.ringMat.color.setHex(0xff6b35);
+          sw.ringMat.emissive.setHex(0xea580c);
+          sw.ringMat.emissiveIntensity = 1.6 + Math.sin(this.time * 36) * 0.4;
+        } else {
+          sw.ringMat.color.setHex(0xffe066);
+          sw.ringMat.emissive.setHex(0xf59e0b);
+          sw.ringMat.emissiveIntensity = 0.95 + Math.sin(this.time * 3.5) * 0.25;
+        }
+      }
+    }
+    for (const pad of this.world.warpPads) {
+      pad.ringOuter.rotation.z += dt * 1.4;
+      pad.ringInner.rotation.z -= dt * 2.3;
+      const beamScale = 1 + Math.sin(this.time * 4.2 + pad.def.x) * 0.07;
+      pad.beam.scale.set(beamScale, 1, beamScale);
+    }
+    for (const ts of this.world.toggleSwitches) {
+      ts.crystal.rotation.y += dt * 2.2;
+      ts.crystal.position.y = 0.86 + Math.sin(this.time * 3.6 + ts.def.x) * 0.1;
     }
 
     // 6. Rhythmic 3-phase traps (Safe -> Warning Telegraph -> Active Hazard)
@@ -2484,6 +2900,15 @@ export class GameEngine {
     } else if (theme === 'sky') {
       this.spawnBurst(impactPos, 0xffffff, 26);
       this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.3, 0)), 0xbae6fd, 16);
+    } else if (theme === 'frost') {
+      this.spawnBurst(impactPos, 0x8be0f7, 26);
+      this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xffffff, 18);
+    } else if (theme === 'desert') {
+      this.spawnBurst(impactPos, 0xf2c572, 26);
+      this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.3, 0)), 0xd69b4e, 18);
+    } else if (theme === 'crystal') {
+      this.spawnBurst(impactPos, 0xc084fc, 26);
+      this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0x7ce8ff, 18);
     } else {
       this.spawnBurst(impactPos, 0x7ce8ff, 26);
       this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xffffff, 18);
@@ -2499,8 +2924,25 @@ export class GameEngine {
         ? '墜落岩漿！生命 ♥ -1'
         : theme === 'sky'
           ? '墜落雲海！生命 ♥ -1'
-          : '墜落海中！生命 ♥ -1';
-    const emblem = theme === 'dungeon' ? '🌋' : theme === 'sky' ? '☁️' : '💦';
+          : theme === 'frost'
+            ? '墜落冰海！生命 ♥ -1'
+            : theme === 'desert'
+              ? '墜落流沙！生命 ♥ -1'
+              : theme === 'crystal'
+                ? '墜入星界虛空！生命 ♥ -1'
+                : '墜落海中！生命 ♥ -1';
+    const emblem =
+      theme === 'dungeon'
+        ? '🌋'
+        : theme === 'sky'
+          ? '☁️'
+          : theme === 'frost'
+            ? '❄️'
+            : theme === 'desert'
+              ? '🏜️'
+              : theme === 'crystal'
+                ? '🌌'
+                : '💦';
 
     // Route abyss fall through the exact same tap-to-dismiss death overlay -> stage restart (or Game Over -> 1-1)
     this.deathAnim = {
@@ -2627,6 +3069,22 @@ export class GameEngine {
         this.squashTimer = 0.16;
         audio.playDiceBounce(0.7);
         this.emitHud();
+      }
+    } else if (this.slideAnim) {
+      const s = this.slideAnim;
+      s.elapsed += dt;
+      const t = Math.min(1, s.elapsed / s.duration);
+      if (s.targetPlatform) {
+        s.endPos.set(
+          s.targetPlatform.currentGrid.x * TILE_SIZE,
+          s.targetPlatform.currentGrid.y * TILE_SIZE + DICE_HALF,
+          s.targetPlatform.currentGrid.z * TILE_SIZE
+        );
+      }
+      this.diceGroup.position.lerpVectors(s.startPos, s.endPos, t);
+      if (t >= 1) {
+        this.slideAnim = null;
+        this.finishSlide(s);
       }
     } else if (this.rollAnim) {
       const a = this.rollAnim;

@@ -13,16 +13,18 @@ export const DEFAULT_SETTINGS: GameSettings = {
   screenOrientation: 'auto',
 };
 
+const MAX_STAGE_ID = 18;
+
 function createDefaultRecords(): Record<number, LevelRecord> {
   const recs: Record<number, LevelRecord> = {};
-  for (let id = 0; id <= 9; id++) {
+  for (let id = 0; id <= MAX_STAGE_ID; id++) {
     recs[id] = { cleared: false, stars: 0, bestSteps: null };
   }
   return recs;
 }
 
 export const DEFAULT_SAVE: SaveData = {
-  unlockedLevel: 9, // Free-play testing mode: all 9 stages open
+  unlockedLevel: MAX_STAGE_ID, // Free-play testing mode: all 18 stages open
   tutorialDone: false,
   records: createDefaultRecords(),
 };
@@ -69,13 +71,14 @@ export function loadSaveData(): SaveData {
     }
     const parsed = JSON.parse(raw) as Partial<SaveData>;
     const mergedRecords = createDefaultRecords();
-    for (let id = 0; id <= 9; id++) {
+    for (let id = 0; id <= MAX_STAGE_ID; id++) {
       if (parsed.records?.[id]) {
         mergedRecords[id] = { ...mergedRecords[id], ...parsed.records[id] };
       }
     }
     return {
-      unlockedLevel: Math.max(1, Math.min(9, parsed.unlockedLevel ?? 9)),
+      // Free-play testing mode: keep all 18 stages open even for existing saves
+      unlockedLevel: MAX_STAGE_ID,
       tutorialDone: Boolean(parsed.tutorialDone ?? false),
       records: mergedRecords,
     };
