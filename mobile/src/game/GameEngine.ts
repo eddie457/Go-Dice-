@@ -122,6 +122,8 @@ export interface PlayerDeathEvent {
   remainingLives: number;
   maxLives: number;
   isGameOver: boolean;
+  causeTitle?: string;
+  emblem?: string;
 }
 
 export interface TeleportFlashEvent {
@@ -2442,7 +2444,7 @@ export class GameEngine {
     }
   }
 
-  private handleAbyssFallImpact(impactPos: THREE.Vector3, restoreQuat: THREE.Quaternion): void {
+  private handleAbyssFallImpact(impactPos: THREE.Vector3, _restoreQuat: THREE.Quaternion): void {
     const theme = this.currentLevel.theme;
     audio.playFallImpact(theme);
     void haptics.heavy();
@@ -2460,71 +2462,37 @@ export class GameEngine {
       this.spawnBurst(impactPos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xffffff, 18);
     }
 
-    this.lives--;
-    this.livesLostThisRun++;
     this.fallAnim = null;
+    this.diceGroup.visible = false;
+    this.diceShadow.visible = false;
 
-    const title =
+    const nextLives = Math.max(0, this.lives - 1);
+    const causeTitle =
       theme === 'dungeon'
-        ? '🌋 墜落岩漿！生命 ♥ -1'
+        ? '墜落岩漿！生命 ♥ -1'
         : theme === 'sky'
-          ? '☁️ 墜落雲海！生命 ♥ -1'
-          : '💦 墜落海中！生命 ♥ -1';
-    const tone: TrapHitEvent['tone'] =
-      theme === 'dungeon' ? 'orange' : theme === 'sky' ? 'cyan' : 'cyan';
+          ? '墜落雲海！生命 ♥ -1'
+          : '墜落海中！生命 ♥ -1';
+    const emblem = theme === 'dungeon' ? '🌋' : theme === 'sky' ? '☁️' : '💦';
 
-    if (this.lives <= 0) {
-      this.diceGroup.visible = false;
-      this.diceShadow.visible = false;
-      this.onTrapHit?.({
-        kind: 'fall',
-        title,
-        subtitle: '生命已全數耗盡！',
-        tone: 'red',
-      });
-      this.screen = 'gameover';
-      audio.playGameOver();
-      this.emitHud();
-      return;
-    }
-
-    this.onTrapHit?.({
-      kind: 'fall',
-      title,
-      subtitle: `已回到安全地點（剩餘生命 ♥ ${this.lives}）`,
-      tone,
-    });
-
-    // Respawn on the last safe solid island tile with a crisp uniform beam-in!
-    this.gridPos.copy(this.lastSafeGrid);
-    this.ridingPlatform = null;
-    this.diceGroup.visible = true;
-    this.diceShadow.visible = true;
-    this.diceGroup.rotation.set(0, 0, 0);
-    this.diceMesh.quaternion.copy(this.snapQuaternion(restoreQuat));
-    this.diceMesh.scale.set(1, 1, 1);
-    this.syncDiceToGrid();
-
-    const basePos = this.diceGroup.position.clone();
-    this.warpAnim = {
-      mode: 'in',
-      elapsed: 0,
-      duration: 0.36,
-      basePos,
-      arrivedBurstDone: false,
+    // Route abyss fall through the exact same tap-to-dismiss death overlay -> stage restart (or Game Over -> 1-1)
+    this.deathAnim = {
+      origin: impactPos.clone(),
+      elapsed: 0.48,
+      shatterAt: 0,
+      shattered: true,
+      overlayShown: true,
     };
-    this.warpBeamGroup.position.set(basePos.x, basePos.y - DICE_HALF, basePos.z);
-    this.warpBeamGroup.visible = true;
-    this.warpOuterMat.opacity = 0.48;
-    this.warpCoreMat.opacity = 0.8;
-    this.warpRingMat.opacity = 0.85;
-    this.warpRingMesh.scale.setScalar(1.25);
-    this.diceGroup.position.set(basePos.x, basePos.y + 3.4, basePos.z);
-    this.diceGroup.scale.setScalar(0.02);
-    this.diceShadow.scale.setScalar(0.2);
 
-    this.hurtFlashTimer = 0.45;
-    this.hurtFlashColor.setHex(theme === 'dungeon' ? 0xff5a1f : 0x38bdf8);
+    this.onPlayerDeath?.({
+      stageCode: this.currentLevel.stageCode,
+      levelName: this.currentLevel.name,
+      remainingLives: nextLives,
+      maxLives: MAX_LIVES,
+      isGameOver: nextLives <= 0,
+      causeTitle,
+      emblem,
+    });
     this.emitHud();
   }
 

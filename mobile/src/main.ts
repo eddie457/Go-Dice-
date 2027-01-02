@@ -122,6 +122,7 @@ const bossVictoryTitle = $<HTMLParagraphElement>('boss-victory-title');
 
 // Player Death Overlay DOM (Tap to Dismiss)
 const playerDeathOverlay = $<HTMLElement>('player-death-overlay');
+const deathEmblem = $<HTMLDivElement>('death-emblem');
 const deathStageTag = $<HTMLDivElement>('death-stage-tag');
 const deathTitle = $<HTMLHeadingElement>('death-title');
 const deathHearts = $<HTMLDivElement>('death-hearts');
@@ -256,8 +257,11 @@ function showPlayerDeath(ev: PlayerDeathEvent | null): void {
   }
   playerDeathOverlay.classList.remove('hidden');
   void playerDeathOverlay.offsetWidth;
+  deathEmblem.textContent = ev.emblem ?? '💀';
   deathStageTag.textContent = `${ev.stageCode} · ${ev.levelName}`;
-  deathTitle.textContent = ev.isGameOver ? '生命值已歸零！' : '戰敗倒下！生命 ♥ -1';
+  deathTitle.textContent = ev.isGameOver
+    ? '生命值已歸零！'
+    : (ev.causeTitle ?? '戰敗倒下！生命 ♥ -1');
   const filled = Math.max(0, Math.min(ev.maxLives, ev.remainingLives));
   deathHearts.textContent =
     '♥'.repeat(filled) + '♡'.repeat(Math.max(0, ev.maxLives - filled));

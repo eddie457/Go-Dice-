@@ -31,7 +31,7 @@ export function renderDiceSvg(
     const glossId = `dsGloss_${uid}`;
     const pipId = `dsPip_${uid}`;
     const rimId = `dsRim_${uid}`;
-    const stroke = highlight ? '#f0b429' : '#1875c7';
+    const outerStroke = '#10243d';
 
     // Deep dark-ruby & deep midnight-navy recessed pips for crisp contrast on blue slime jelly
     const deepStop = isAccent ? '#330308' : '#030a1c';
@@ -77,23 +77,23 @@ export function renderDiceSvg(
             <stop offset="100%" stop-color="${deepStop}" />
           </radialGradient>
         </defs>
-        <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${bgId})" fill-opacity="0.92" stroke="${stroke}" stroke-width="4.2" />
+        <rect x="3" y="3" width="94" height="94" rx="22" fill="url(#${bgId})" fill-opacity="0.95" stroke="${outerStroke}" stroke-width="5.5" />
         <ellipse cx="26" cy="18" rx="15" ry="6.5" transform="rotate(-18 26 18)" fill="url(#${glossId})" />
         <circle cx="80" cy="19" r="4.2" fill="rgba(232,250,255,0.52)" />
         <circle cx="79" cy="18" r="1.4" fill="rgba(255,255,255,0.85)" />
         <circle cx="19" cy="79" r="3.4" fill="rgba(232,250,255,0.45)" />
         <circle cx="84" cy="74" r="2.5" fill="rgba(232,250,255,0.4)" />
-        <rect x="9" y="9" width="82" height="82" rx="17" fill="none" stroke="rgba(224,248,255,0.72)" stroke-width="1.8" />
+        <rect x="9" y="9" width="82" height="82" rx="17" fill="none" stroke="${highlight ? '#f5b82e' : 'rgba(224,248,255,0.72)'}" stroke-width="${highlight ? '2.6' : '1.8'}" />
         ${circles}
       </svg>
     `;
   }
 
-  // Luxury porcelain-ivory classic die with deeply carved recessed concave pips
+  // Luxury porcelain-ivory classic die with crisp dark outline & deeply carved recessed concave pips
   const bgId = `dcBg_${uid}`;
   const pipId = `dcPip_${uid}`;
   const rimId = `dcRim_${uid}`;
-  const stroke = highlight ? '#e09b24' : '#d6c6ac';
+  const outerStroke = '#1b2432';
 
   const deepStop = isAccent ? '#630c08' : '#080c12';
   const midStop = isAccent ? '#c7241c' : '#1b2534';
@@ -133,8 +133,8 @@ export function renderDiceSvg(
           <stop offset="100%" stop-color="${deepStop}" />
         </radialGradient>
       </defs>
-      <rect x="4" y="4" width="92" height="92" rx="22" fill="url(#${bgId})" stroke="${stroke}" stroke-width="4.5" />
-      <rect x="9.5" y="9.5" width="81" height="81" rx="17" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.6" />
+      <rect x="3" y="3" width="94" height="94" rx="22" fill="url(#${bgId})" stroke="${outerStroke}" stroke-width="5.5" />
+      <rect x="9.5" y="9.5" width="81" height="81" rx="17" fill="none" stroke="${highlight ? '#e09b24' : 'rgba(255,255,255,0.72)'}" stroke-width="${highlight ? '2.6' : '1.6'}" />
       <rect x="8" y="8" width="84" height="84" rx="18" fill="none" stroke="rgba(145,120,86,0.18)" stroke-width="1.2" />
       ${circles}
     </svg>
