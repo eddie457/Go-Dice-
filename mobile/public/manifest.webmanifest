@@ -4,8 +4,7 @@
   "description": "3D 翻滾骰子冒險解謎與回合戰鬥遊戲",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#5ab2f5",
-  "theme_color": "#5ab2f5",
+  "background_color": "#132638",
   "orientation": "any",
   "icons": [
     {

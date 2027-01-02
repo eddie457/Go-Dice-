@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
     contentInset: 'never',
     allowsLinkPreview: false,
     scrollEnabled: false,
-    backgroundColor: '#1a2736',
+    backgroundColor: '#132638',
     preferredContentMode: 'mobile',
   },
   plugins: {

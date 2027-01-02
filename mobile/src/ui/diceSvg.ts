@@ -31,7 +31,7 @@ export function renderDiceSvg(
     const glossId = `dsGloss_${uid}`;
     const pipId = `dsPip_${uid}`;
     const rimId = `dsRim_${uid}`;
-    const outerStroke = '#10243d';
+    const outerStroke = '#0f233b';
 
     // Deep dark-ruby & deep midnight-navy recessed pips for crisp contrast on blue slime jelly
     const deepStop = isAccent ? '#330308' : '#030a1c';
